@@ -1,0 +1,71 @@
+/* OSAI Defense look for chat (login, signup, app chrome) and the account page.
+   Palette and type from OSAIDefense/www src/styles/global.css @ 9f813eb. */
+@font-face { font-family: 'Public Sans Variable'; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url(/plugins/org.osaidefense.sso/fonts/public-sans.woff2) format('woff2-variations'); }
+@font-face { font-family: 'Source Serif 4 Variable'; font-style: normal; font-display: swap; font-weight: 200 900;
+  src: url(/plugins/org.osaidefense.sso/fonts/source-serif-4.woff2) format('woff2-variations'); }
+
+:root {
+  --osai-navy-950: #050d1c; --osai-navy-900: #0a1730; --osai-navy-700: #1b3157;
+  --osai-ivory: #fbf8f1; --osai-paper: #ffffff; --osai-rule: #e3dccb;
+  --osai-ink: #1c1f24; --osai-ink-3: #636874; --osai-blue: #1f5fff; --osai-blue-600: #1749cc;
+  --osai-serif: 'Source Serif 4 Variable', 'Source Serif 4', Georgia, serif;
+  --osai-sans: 'Public Sans Variable', 'Public Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* Whole app: OSAI type. Mattermost reads its own font variables too. */
+body, .app__body, #root { font-family: var(--osai-sans) !important; }
+.app__body { --font-family: var(--osai-sans); }
+/* Mattermost names 'Open Sans' and 'Metropolis' in many rules; text takes the OSAI faces instead.
+   Icon fonts, code and math keep theirs. Headings are serif, as on the website. */
+.app__body :not(i, code, pre, kbd, samp, .fa, .glyphicon, .katex, .katex *, .emoticon, [class^="icon-"], [class*=" icon-"]) {
+  font-family: var(--osai-sans) !important; }
+.app__body :is(h1, h2, h3, .modal-title, .channel-intro__title) { font-family: var(--osai-serif) !important; letter-spacing: -0.01em; }
+
+/* Login, signup and other logged-out pages. */
+.header-footer-route, .header-footer-route-container { background: var(--osai-ivory) !important; }
+.hfroute-header { background: var(--osai-navy-900) !important; min-height: 64px; }
+.hfroute-header .header-logo-link, .hfroute-header .header-logo-link * { color: var(--osai-ivory) !important; fill: var(--osai-ivory) !important; }
+.hfroute-header .freeBadge { display: none !important; }
+.hfroute-header .header-logo-link::before {
+  content: ''; display: inline-block; width: 28px; height: 28px; margin-right: 10px; vertical-align: middle;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%230a1730'/%3E%3Cpath d='M20 7a13 13 0 1 1-11.2 6.5' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round'/%3E%3Ccircle cx='8.8' cy='13.5' r='2.8' fill='%235b8cff'/%3E%3Ccircle cx='20' cy='20' r='3.6' fill='%23fff'/%3E%3C/svg%3E") no-repeat center / contain;
+}
+.hfroute-header .header-logo-link:has(svg) { display: none !important; }
+.hfroute-header .header-logo-link { font-family: var(--osai-serif) !important; font-weight: 700; font-size: 20px; }
+.hfroute-header .header-back-button { color: var(--osai-ivory) !important; }
+.login-body-message-title, .signup-body-message-title, .login-body-card-title, .signup-body-card-title {
+  font-family: var(--osai-serif) !important; color: var(--osai-navy-900) !important; letter-spacing: -0.015em; }
+.login-body-message-subtitle, .signup-body-message-subtitle { color: var(--osai-ink-3) !important; }
+.login-body-card, .signup-body-card, .login-body-card-content, .signup-body-card-content {
+  background: var(--osai-paper) !important; border-color: var(--osai-rule) !important; border-radius: 14px !important; }
+.login-body .btn-primary, .signup-body .btn-primary, .header-footer-route .btn-primary,
+.login-body-card-form button[type=submit], .signup-body-card-form button[type=submit] {
+  background: var(--osai-blue) !important; border-color: var(--osai-blue) !important; color: #fff !important; }
+.login-body .btn-primary:hover, .signup-body .btn-primary:hover { background: var(--osai-blue-600) !important; }
+.header-footer-route a { color: var(--osai-blue); }
+.hfroute-footer { background: transparent !important; color: var(--osai-ink-3) !important; }
+
+/* Account page served by this plugin. */
+body.osai-page { margin: 0; background: var(--osai-ivory); color: var(--osai-ink); font: 16px/1.6 var(--osai-sans); }
+.osai-bar { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between;
+  padding: 14px clamp(1.1rem, 3vw, 2.5rem); background: var(--osai-navy-900); }
+.osai-bar a { color: var(--osai-ivory); text-decoration: none; }
+.osai-bar nav { display: flex; gap: 1.25rem; }
+.osai-bar nav a:hover { text-decoration: underline; }
+.osai-brand { font: 700 20px var(--osai-serif); display: flex; align-items: center; gap: 10px; }
+.osai-ring { width: 28px; height: 28px; border: 3px solid #fff; border-radius: 50%; border-left-color: transparent; }
+.osai-card { max-width: 38rem; margin: 3rem auto; padding: 2rem; background: var(--osai-paper);
+  border: 1px solid var(--osai-rule); border-radius: 14px; box-shadow: 0 1px 2px rgb(10 23 48 / .06), 0 8px 24px -12px rgb(10 23 48 / .18); }
+.osai-card h1 { font: 800 2.2rem/1.1 var(--osai-serif); color: var(--osai-navy-900); margin: 0 0 .5rem; }
+.osai-card dl { display: grid; grid-template-columns: max-content 1fr; gap: .4rem 1.2rem; }
+.osai-card dt { color: var(--osai-ink-3); }
+.osai-card dd { margin: 0; font-weight: 600; }
+.osai-card label { display: block; font-weight: 600; margin-top: 1rem; }
+.osai-card input { width: 100%; padding: .6rem .7rem; font: inherit; border: 1px solid var(--osai-rule); border-radius: 8px; }
+.osai-card button, .osai-button { display: inline-block; padding: .6rem 1.1rem; border-radius: 8px; border: 0;
+  background: var(--osai-blue); color: #fff; font: 600 1rem var(--osai-sans); text-decoration: none; cursor: pointer; }
+.osai-secondary { background: transparent; color: var(--osai-navy-900); border: 1px solid var(--osai-rule); }
+.osai-actions { display: flex; gap: .8rem; flex-wrap: wrap; margin-top: 1.5rem; }
+.osai-muted { color: var(--osai-ink-3); font-size: .92rem; }
+:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--osai-paper), 0 0 0 6px var(--osai-blue); }

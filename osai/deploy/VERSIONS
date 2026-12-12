@@ -1,0 +1,4 @@
+# Stock upstream images, pinned by digest (Docker Hub manifest-list digests, checked 2026-12-12).
+# Upstream source for this exact release: https://github.com/mattermost/mattermost/tree/v11.7.16 (commit b1f8b32ed31722283fd5835bdb68c7efd694de7b)
+MM_IMAGE=docker.io/mattermost/mattermost-team-edition:11.7.16@sha256:b463d9b3ff2a0905d801d49a5b5c654ec57c45b3dac3f212e00c8dfd12bed207
+PG_IMAGE=docker.io/library/postgres:16.16-bookworm@sha256:cd0e9518bda5f2ea667ff84d22795d089720c883f288e215d97ce57437e8ef37

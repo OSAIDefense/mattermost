@@ -1,0 +1,28 @@
+{
+  "id": "org.osaidefense.public-reader",
+  "name": "OSAI Defense Public Chat",
+  "description": "Anonymous, read-only rendering for explicitly published OSAI Defense channels.",
+  "version": "1.0.1",
+  "min_server_version": "11.7.16",
+  "server": {
+    "executables": {
+      "linux-amd64": "server/dist/plugin-linux-amd64"
+    }
+  },
+  "settings_schema": {
+    "settings": [
+      {
+        "key": "TeamName",
+        "display_name": "Published team URL name",
+        "type": "text",
+        "help_text": "Every eligible open channel in this open team is readable on the public web."
+      },
+      {
+        "key": "RocketOrigin",
+        "display_name": "Rocket.Chat origin",
+        "type": "text",
+        "help_text": "Empty: the nav shows Chat. Set (https://host): the nav shows Mattermost and Rocket.Chat."
+      }
+    ]
+  }
+}

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your account · OSAI Defense</title>
+<link rel="icon" href="{{.Base}}/favicon.svg">
+<link rel="stylesheet" href="{{.Base}}/theme.css">
+</head>
+<body class="osai-page">
+<header class="osai-bar">
+  <a class="osai-brand" href="{{.WWW}}/"><span class="osai-ring" aria-hidden="true"></span>OSAI Defense</a>
+  <nav aria-label="OSAI Defense sites">
+    <a href="{{.WWW}}/">Website</a>
+    <a href="{{.Forum}}/">Forum &amp; Wiki</a>
+    {{if .Rocket}}<a href="{{.Chat}}/">Mattermost</a>
+    <a href="{{.Rocket}}/">Rocket.Chat</a>{{else}}<a href="{{.Chat}}/">Chat</a>{{end}}
+  </nav>
+</header>
+<main class="osai-card">
+  <h1>Your account</h1>
+  <p class="osai-muted">One account for the website, the forum &amp; wiki, and chat.</p>
+  <dl>
+    <dt>Username</dt><dd>@{{.Username}}</dd>
+    <dt>Shown as</dt><dd id="shown">{{.DisplayName}}</dd>
+  </dl>
+  <form id="nick">
+    <label for="nickname">Display name</label>
+    <input id="nickname" name="nickname" maxlength="64" value="{{.Nickname}}" placeholder="{{.Username}}">
+    <p class="osai-muted">Leave empty to be shown by your username. Changes reach all three sites within a minute.</p>
+    <button type="submit">Save</button> <span id="msg" role="status"></span>
+  </form>
+  <p>Password, picture and username: in chat, open your avatar menu, then <em>Profile</em>.</p>
+  <p class="osai-actions">
+    <a class="osai-button" href="{{.Chat}}/{{.Team}}/channels/town-square">Open chat</a>
+    <a class="osai-button osai-secondary" href="{{.Base}}/signout?return={{.WWW}}/">Sign out everywhere</a>
+  </p>
+</main>
+<script>
+document.getElementById('nick').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const msg = document.getElementById('msg');
+  const csrf = (document.cookie.match(/(?:^|; )MMCSRF=([^;]*)/) || [])[1] || '';
+  const res = await fetch('{{.Base}}/api/v1/nickname', {
+    method: 'POST', credentials: 'same-origin',
+    headers: {'Content-Type': 'application/json', 'X-CSRF-Token': decodeURIComponent(csrf), 'X-Requested-With': 'XMLHttpRequest'},
+    body: JSON.stringify({nickname: document.getElementById('nickname').value}),
+  });
+  if (res.ok) { document.getElementById('shown').textContent = (await res.json()).display_name; msg.textContent = 'Saved.'; }
+  else { msg.textContent = 'Not saved: ' + (await res.text()); }
+});
+</script>
+</body>
+</html>
