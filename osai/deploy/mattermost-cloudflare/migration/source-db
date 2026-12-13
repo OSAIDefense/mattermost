@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+"""Read the incumbent database through the approved operator alias."""
+import os
+import shlex
+import sys
+
+client, *flags = sys.argv[1:]
+if client not in {"psql", "pg_dump"}:
+    sys.exit("Source wrapper permits only snapshot clients.")
+shell = 'exec "$@" -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+remote = (
+    "cd / && uid=$(id -u osaichat) && "
+    'exec sudo -n -u osaichat env XDG_RUNTIME_DIR=/run/user/"$uid" '
+    "podman exec -i osaichat-prod-db sh -ec "
+    + shlex.join([shell, "sh", client, *flags])
+)
+os.execvp("ssh", ["ssh", "-o", "BatchMode=yes", "ds@mgmweb.hopto.org", remote])

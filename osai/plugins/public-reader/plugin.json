@@ -2,7 +2,7 @@
   "id": "org.osaidefense.public-reader",
   "name": "OSAI Defense Public Chat",
   "description": "Anonymous, read-only rendering for explicitly published OSAI Defense channels.",
-  "version": "1.0.1",
+  "version": "1.2.2",
   "min_server_version": "11.7.16",
   "server": {
     "executables": {
@@ -22,6 +22,36 @@
         "display_name": "Rocket.Chat origin",
         "type": "text",
         "help_text": "Empty: the nav shows Chat. Set (https://host): the nav shows Mattermost and Rocket.Chat."
+      },
+      {
+        "key": "V2ChatOrigin",
+        "display_name": "Shared Mattermost origin",
+        "type": "text",
+        "default": ""
+      },
+      {
+        "key": "V2AuthOrigin",
+        "display_name": "Shared authentication origin",
+        "type": "text",
+        "default": ""
+      },
+      {
+        "key": "V2WWWOrigin",
+        "display_name": "Shared website origin",
+        "type": "text",
+        "default": ""
+      },
+      {
+        "key": "V2ForumOrigin",
+        "display_name": "Shared forum origin",
+        "type": "text",
+        "default": ""
+      },
+      {
+        "key": "V2RocketOrigin",
+        "display_name": "Shared Rocket.Chat origin",
+        "type": "text",
+        "default": ""
       }
     ]
   }

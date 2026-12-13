@@ -2,7 +2,7 @@
   "id": "org.osaidefense.sso",
   "name": "OSAI Defense sign-in",
   "description": "One sign-in across the OSAI Defense website, forum and chat; OSAI Defense look.",
-  "version": "1.0.4",
+  "version": "1.2.0",
   "min_server_version": "11.7.0",
   "server": {
     "executables": {
@@ -13,12 +13,17 @@
     "bundle_path": "webapp/main.js"
   },
   "settings_schema": {
-    "header": "Origins are exact scheme://host[:port] values; the chat origin is the Site URL.",
+    "header": "Origins are exact scheme://host[:port] values; legacy chat uses Site URL unless LegacyChatOrigin is set.",
     "settings": [
       {"key": "ForumOrigin", "display_name": "Forum origin", "type": "text", "default": "https://osai-defenders.zapto.org"},
       {"key": "WWWOrigin", "display_name": "Website origin", "type": "text", "default": "https://osai-defense.zapto.org"},
       {"key": "RocketOrigin", "display_name": "Rocket.Chat origin (empty: not in the sign-in trip)", "type": "text", "default": ""},
       {"key": "ProfileClientIDs", "display_name": "OAuth app ids allowed to read profiles", "type": "text", "default": ""},
+      {"key": "LegacyChatOrigin", "display_name": "Legacy Mattermost origin (empty: Site URL)", "type": "text", "default": ""},
+      {"key": "V2ChatOrigin", "display_name": "Shared authentication Mattermost origin (empty: disabled)", "type": "text", "default": ""},
+      {"key": "V2ForumOrigin", "display_name": "Shared authentication forum origin", "type": "text", "default": ""},
+      {"key": "V2WWWOrigin", "display_name": "Shared authentication website origin", "type": "text", "default": ""},
+      {"key": "V2RocketOrigin", "display_name": "Shared authentication Rocket.Chat origin", "type": "text", "default": ""},
       {"key": "TeamName", "display_name": "Team new users join", "type": "text", "default": "osai"}
     ]
   }

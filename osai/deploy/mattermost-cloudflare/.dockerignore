@@ -1,0 +1,7 @@
+*
+!Dockerfile
+!start.go
+!release/
+!release/*.tar.gz
+!release/*.sig
+!release/osai-plugins.asc

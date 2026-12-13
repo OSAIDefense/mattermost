@@ -1,22 +1,43 @@
 <!doctype html>
-<html lang="en">
+<html lang="en"{{if .Script}} data-signed-in="{{if .SignedIn}}1{{else}}0{{end}}"{{end}}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{.Title}} · OSAI Defense</title>
+  <link rel="preload" href="/sso/v2/fonts/public-sans.woff2" as="font" type="font/woff2" crossorigin>
   <style>
+    @font-face{font-family:"Public Sans";font-style:normal;font-display:swap;font-weight:100 900;src:url(/sso/v2/fonts/public-sans.woff2) format("woff2-variations")}
     :root{color:#0a1730;background:#fbf8f1;font:16px/1.55 "Public Sans",system-ui,sans-serif}
     *{box-sizing:border-box}
     body{margin:0}
-    header{background:#fff;border-bottom:1px solid #e3dccb}
-    nav,main{max-width:62rem;margin:auto;padding:1.15rem clamp(1rem,4vw,2.4rem)}
-    nav{display:flex;align-items:center;gap:1rem 1.4rem;flex-wrap:wrap}
-    nav a{color:#0a1730;text-decoration:none}
-    nav a:hover{text-decoration:underline}
-    .brand{display:flex;align-items:center;gap:.45rem;font-weight:750;margin-right:.6rem}
-    .brand svg{width:24px;height:24px}
-    .sign-in{margin-left:auto;background:#1f5fff;color:#fff;padding:.4rem .8rem;border-radius:.3rem}
-    main{padding-block:2rem 4rem}
+    /* The sites' shared bar: same as the website, forum and sign-in screen. */
+    .community-bar{background:#fbf8f1;border-bottom:1px solid #e3dccb;font-size:14px}
+    .community-bar__inner,.community-bar nav,.auth{display:flex;align-items:center;gap:16px}
+    .community-bar__inner{justify-content:space-between;max-width:1240px;margin-inline:auto;padding-inline:clamp(17.6px,9.6px + 2.4vw,40px)}
+    .community-bar a{display:inline-flex;align-items:center;min-height:44px;border-radius:8px;color:#0a1730;font-weight:600;white-space:nowrap;text-decoration:none}
+    .community-bar a:hover{background:#f4efe3;text-decoration:underline}
+    .community-bar [aria-current]{color:#1749cc}
+    .community-bar [aria-current],.auth a:first-child{font-weight:700}
+    /* Every slot is as wide as its label in Public Sans or the system fallback,
+       whichever is wider, so nothing moves when the web font arrives (as Forum). */
+    .community-bar nav a:nth-child(1){min-width:64px}
+    .community-bar nav a:nth-child(2){min-width:107px}
+    .community-bar nav a:nth-child(3){min-width:93px}
+    .community-bar nav a:nth-child(4){min-width:96px}
+    .auth a:only-child{min-width:55px}
+    .auth a:first-child:not(:only-child){min-width:64px}
+    .auth a:last-child:not(:only-child){min-width:67px}
+    @media (min-width:561px) and (max-width:624px){
+      .community-bar__inner,.community-bar nav,.auth{column-gap:clamp(8px,12.5vw - 62px,16px)}
+    }
+    @media (max-width:560px){
+      .community-bar nav{display:grid;grid-template-columns:minmax(93px,max-content) max-content;column-gap:12px;row-gap:0}
+      .auth{flex-direction:column;align-items:flex-start;gap:0}
+      .auth a{white-space:normal}
+    }
+    .open{background:#1f5fff;color:#fff;padding:.4rem .8rem;border-radius:.3rem;text-decoration:none;font-weight:600}
+    h1+p{margin:-.5rem 0 1.5rem}
+    main{max-width:62rem;margin:auto;padding:2rem clamp(1rem,4vw,2.4rem) 4rem}
     h1{font:650 clamp(2.2rem,6vw,4rem)/1.08 "Source Serif 4",Georgia,serif;letter-spacing:-.03em;margin:1rem 0 1.5rem}
     a{color:#174acf;text-underline-offset:.18em}
     .channels{list-style:none;padding:0;margin:1.5rem 0}
@@ -36,22 +57,21 @@
   </style>
 </head>
 <body>
-  <header>
-    <nav aria-label="OSAI Defense">
-      <a class="brand" href="https://osai-defense.zapto.org">
-        <svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="9" fill="#0a1730"/><path d="M20 7a13 13 0 1 1-11.2 6.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="8.8" cy="13.5" r="2.8" fill="#5b8cff"/><circle cx="20" cy="20" r="3.6" fill="#fff"/></svg>
-        OSAI Defense
-      </a>
-      <a href="https://osai-defense.zapto.org">Website</a>
-      <a href="https://osai-defenders.zapto.org">Forum &amp; Wiki</a>
-      {{if .Rocket}}<a href="/public/" aria-current="true">Mattermost</a>
-      <a href="{{.Rocket}}/">Rocket.Chat</a>{{else}}<a href="/public/" aria-current="true">Chat</a>{{end}}
-      {{if .Native}}<a class="sign-in" href="{{.Native}}">Open in chat</a>{{else}}<a class="sign-in" href="{{.SignIn}}">Sign in</a>{{end}}
-    </nav>
+  <header class="community-bar">
+    <div class="community-bar__inner">
+      <nav aria-label="OSAI Defense sites">
+        <a href="{{.Website}}">Website</a>
+        <a href="{{.Forum}}">Forum &amp; Wiki</a>
+        {{if .Rocket}}<a href="/public/" aria-current="true">Mattermost</a>
+        <a href="{{.Rocket}}/">Rocket.Chat</a>{{else}}<a href="/public/" aria-current="true">Chat</a>{{end}}
+      </nav>
+      {{if .Auth}}<div class="auth">{{range .Auth}}<a href="{{.Href}}"{{if .Base}} data-return="{{.Base}}"{{end}}>{{.Text}}</a>{{end}}</div>{{end}}
+    </div>
   </header>
   <main>
     {{if .ChannelURL}}<a href="{{.ChannelURL}}">Back to channel</a>{{else if not .Index}}<a href="/public/">Public channels</a>{{end}}
     <h1>{{.Title}}{{if .ChannelURL}} · Thread{{end}}</h1>
+    {{if .Native}}<p><a class="open" href="{{.Native}}">Open in chat</a></p>{{end}}
     {{if .Index}}
       {{if .Channels}}<ul class="channels" aria-label="Public channels">
         {{range .Channels}}<li><a href="{{.URL}}">{{.Text}}</a></li>{{end}}
@@ -68,5 +88,6 @@
     {{end}}
     {{if or .Previous .Next}}<div class="pages" aria-label="Pages">{{if .Previous}}<a href="{{.Previous}}" rel="prev">Previous page</a>{{end}}{{if .Next}}<a href="{{.Next}}" rel="next">Next page</a>{{end}}</div>{{end}}
   </main>
+  {{if .Script}}<script>{{.Script}}</script>{{end}}
 </body>
 </html>

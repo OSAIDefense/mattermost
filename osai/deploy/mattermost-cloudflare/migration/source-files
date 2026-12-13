@@ -1,0 +1,49 @@
+#!/bin/sh
+# Writes an unencrypted private tar stream. The operator directs it only to
+# the approved protected migration workspace, never to the terminal or logs.
+if [ "${1-}" = --inventory ] && [ "$#" -eq 1 ]; then
+  exec ssh -o BatchMode=yes ds@mgmweb.hopto.org /bin/bash <<'REMOTE'
+set -eu
+cd /
+uid=$(id -u osaichat)
+exec sudo -n -u osaichat env XDG_RUNTIME_DIR=/run/user/"$uid" podman unshare \
+  /bin/bash -e -o pipefail -c '
+    cd "$1"
+    printf "tar_directory_entries="
+    find . -type d -print0 | tar --no-recursion --null -T - -cf - | tar -tf - | wc -l
+    printf "regular_files="
+    find . -type f -printf "." | wc -c
+    printf "other_entries="
+    find . ! -type d ! -type f -printf "." | wc -c
+  ' bash /var/lib/osaichat/.local/share/containers/storage/volumes/osaichat-prod-data/_data 2>/dev/null
+REMOTE
+fi
+if [ "${1-}" = --bundle-witness ] && [ "$#" -eq 1 ]; then
+  exec ssh -o BatchMode=yes ds@mgmweb.hopto.org '
+    cd / &&
+    uid=$(id -u osaichat) &&
+    exec sudo -n -u osaichat env XDG_RUNTIME_DIR=/run/user/"$uid" \
+      podman unshare python3 -c '"'"'
+import json
+from pathlib import Path
+import sys
+
+try:
+    code = {"__name__": "bundle_capture"}
+    exec(sys.stdin.read(), code)
+    root = Path(sys.argv[1])
+    files = {"plugins/" + key: digest
+             for key, digest in code["manifest"](root / "plugins").items()}
+    print(json.dumps(code["bundle_witness"](root, files), sort_keys=True))
+except Exception:
+    sys.exit(1)
+'"'"' /var/lib/osaichat/.local/share/containers/storage/volumes/osaichat-prod-data/_data
+  ' < "$(dirname "$0")/migrate.py" 2>/dev/null
+fi
+[ "$#" -eq 0 ] || exit 2
+exec ssh -o BatchMode=yes ds@mgmweb.hopto.org '
+  cd / &&
+  uid=$(id -u osaichat) &&
+  exec sudo -n -u osaichat env XDG_RUNTIME_DIR=/run/user/"$uid" \
+    podman unshare tar -C /var/lib/osaichat/.local/share/containers/storage/volumes/osaichat-prod-data/_data -cf - .
+' 2>/dev/null

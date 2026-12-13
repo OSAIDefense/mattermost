@@ -46,6 +46,13 @@ body, .app__body, #root { font-family: var(--osai-sans) !important; }
 .header-footer-route a { color: var(--osai-blue); }
 .hfroute-footer { background: transparent !important; color: var(--osai-ink-3) !important; }
 
+/* The four sites at the top of chat's sidebar (shared-authentication host). */
+.osai-sites { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; padding: 4px 12px 8px; font: 600 13px/1.3 var(--osai-sans); }
+.osai-sites a { display: flex; align-items: center; min-height: 36px; padding: 0 8px; border-radius: 6px; white-space: nowrap;
+  color: rgba(var(--sidebar-text-rgb), .72) !important; text-decoration: none; }
+.osai-sites a:hover { color: var(--sidebar-text) !important; background: rgba(var(--sidebar-text-rgb), .08); }
+@media (pointer: coarse) { .osai-sites a { min-height: 44px; } }
+
 /* Account page served by this plugin. */
 body.osai-page { margin: 0; background: var(--osai-ivory); color: var(--osai-ink); font: 16px/1.6 var(--osai-sans); }
 .osai-bar { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between;
@@ -69,3 +76,14 @@ body.osai-page { margin: 0; background: var(--osai-ivory); color: var(--osai-ink
 .osai-actions { display: flex; gap: .8rem; flex-wrap: wrap; margin-top: 1.5rem; }
 .osai-muted { color: var(--osai-ink-3); font-size: .92rem; }
 :focus-visible { outline: none; box-shadow: 0 0 0 3px var(--osai-paper), 0 0 0 6px var(--osai-blue); }
+/* Mattermost's splash fades for 400 ms after the app is ready and blocks
+   clicks until hidden at the end. Keep the readiness signal and the
+   end-of-fade hiding; only make the fade brief. */
+#initialPageLoadingScreen.LoadingScreen--loaded { transition: opacity 120ms ease-in, visibility 120ms step-end; }
+/* The splash's first paint is a blank white screen until its logo fades in;
+   give it the sites' ivory so moving from the reader or form is not a white flash. */
+@media (prefers-color-scheme: light) { #initialPageLoadingScreen.LoadingScreen { --background-color: var(--osai-ivory); } }
+/* The plugin marks the splash ready once a channel page shows its fetched
+   posts, header and message box; fade it as Mattermost would, and keep
+   blocking input until the fade ends. */
+#initialPageLoadingScreen.osai-ready { opacity: 0; visibility: hidden; transition: opacity 120ms ease-in, visibility 120ms step-end; }

@@ -1,0 +1,15 @@
+server {
+    listen 443 ssl;
+    server_name osai-defense-chat.zapto.org;
+    ssl_certificate /etc/letsencrypt/live/osai-defense.zapto.org/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/osai-defense.zapto.org/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+    access_log off;
+    error_log /dev/null;
+    default_type text/plain;
+
+    location / {
+        add_header Cache-Control "no-store" always;
+        return 410 "Mattermost: https://mm.osaid.io/\n";
+    }
+}

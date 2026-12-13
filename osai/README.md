@@ -14,13 +14,41 @@ Nothing here changes Mattermost itself: it all runs as two server plugins on the
 | `plugins/public-reader/` | `org.osaidefense.public-reader`: read-only public channels for visitors without an account |
 | `deploy/` | Reference deployment of the demo provider: Podman install, provisioning, settings, nginx, checks |
 
-## The demo provider
+## Deploy shared sign-in on osaid.io
 
-https://osai-defense-chat.zapto.org is a running provider, the reference deployment of this directory.
-Its sites: https://osai-defense.zapto.org (website), https://osai-defenders.zapto.org (forum & wiki),
-https://osai-defense-rocket.zapto.org (Rocket.Chat). It is for reference and end users. Connecting
-another site to it is by arrangement with its operator, not an entitlement; otherwise run your own
-provider (part B).
+[Mattermost at mm.osaid.io](https://mm.osaid.io) owns the account and session.
+The [auth Worker](deploy/auth-worker/) at `auth.osaid.io` redirects browser
+entry points to Mattermost and keeps the return URL. Deploy the provider
+using the [Cloudflare runbook](deploy/mattermost-cloudflare/README.md) and
+follow [the shared sign-in contract](SSO-CONTRACT.md#7-shared-authentication-on-osaidio-v3).
+
+1. Configure the SSO plugin with these exact origins: `V2ChatOrigin=https://mm.osaid.io`,
+   `V2WWWOrigin=https://osaid.io`, `V2ForumOrigin=https://forum.osaid.io` and
+   `V2RocketOrigin=https://chat.osaid.io`. Set `LegacyChatOrigin` explicitly
+   to the separate legacy Mattermost origin. Configure the public reader's
+   corresponding origins and its `V2AuthOrigin=https://auth.osaid.io`.
+2. Keep Mattermost's OAuth service provider enabled. Register separate trusted
+   confidential clients for ForumMagnum at `https://forum.osaid.io/auth/osai/callback`
+   and Rocket.Chat at `https://chat.osaid.io/_oauth/osai`. Use the
+   [registration helper](deploy/provision_v2_oauth.py) to preview callbacks.
+   Its Website registration at `https://osaid.io/auth/osai/callback` is for
+   the legacy client. The shared Website Worker reads credentialed
+   `GET /sso/v2/session` and returns HTTP 410 on that callback.
+3. Append the Forum and Rocket client IDs to the existing `ProfileClientIDs`
+   allowlist. Those servers use the client credentials privately to redeem
+   a browser-session grant and read ended sessions from the profile feed.
+   Registration does not update the allowlist. Keep the ID and secret files
+   outside Git and supply them only to the corresponding services.
+4. Verify guest access, exact return URLs, sign-in and sign-out at the
+   configured origins. The shared hint cookie is scoped to `osaid.io`.
+   A host under `osaidefense.org` cannot join this deployment by changing
+   its client URL alone. A separate shared deployment needs a Mattermost
+   host and app origins under the same parent domain.
+
+## Legacy deployment reference
+
+The remaining sections describe the older Zapto deployment and its
+redirect trip. Use the osaid.io procedure above for the shared provider.
 
 ## How it fits together
 

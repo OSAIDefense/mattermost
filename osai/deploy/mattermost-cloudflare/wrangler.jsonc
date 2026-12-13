@@ -1,0 +1,23 @@
+{
+  "name": "osai-mattermost",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-08",
+  "workers_dev": false,
+  "rules": [{ "type": "Data", "globs": ["**/*.woff2"] }],
+  "preview_urls": false,
+  "containers": [{
+    "class_name": "MattermostContainer",
+    "scheduling_policy": "durable_object",
+    "images": { "base": { "dockerfile": "./Dockerfile" } }
+  }],
+  "durable_objects": {
+    "bindings": [{ "name": "MATTERMOST", "class_name": "MattermostContainer" }]
+  },
+  "exports": {
+    "MattermostContainer": { "type": "durable-object", "storage": "sqlite" }
+  },
+  "vars": {
+    "OSAI_MM_ORIGIN": "https://mm.osaid.io",
+    "OSAI_MM_LEGACY_ORIGIN": "https://osai-defense-chat.zapto.org"
+  }
+}

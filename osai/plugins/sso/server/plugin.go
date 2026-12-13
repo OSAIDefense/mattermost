@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/mattermost/mattermost/server/public/model"
@@ -29,9 +30,9 @@ const (
 	returnCookie = "osai_return"
 	// set by the chat web app on native "Log out"; the next page load runs the sign-out trip
 	signoutCookie = "osai_signout"
-	chainedKey   = "chained:"
-	chainedTTL   = 30 * 24 * 3600
-	maxReturnLen = 2048
+	chainedKey    = "chained:"
+	chainedTTL    = 30 * 24 * 3600
+	maxReturnLen  = 2048
 )
 
 type configuration struct {
@@ -40,6 +41,11 @@ type configuration struct {
 	RocketOrigin     string // empty until Rocket.Chat joins the sign-in trip
 	ProfileClientIDs string
 	TeamName         string
+	LegacyChatOrigin string
+	V2ChatOrigin     string
+	V2ForumOrigin    string
+	V2WWWOrigin      string
+	V2RocketOrigin   string
 }
 
 type Plugin struct {
@@ -57,6 +63,9 @@ func (p *Plugin) OnConfigurationChange() error {
 		if o == "" {
 			return fmt.Errorf("invalid origin %q", o)
 		}
+	}
+	if err := cfg.validateV2(); err != nil {
+		return err
 	}
 	p.mu.Lock()
 	p.cfg = cfg
@@ -80,7 +89,11 @@ func canonicalOrigin(raw string) string {
 }
 
 func (p *Plugin) chatOrigin() string {
-	o := canonicalOrigin(*p.API.GetConfig().ServiceSettings.SiteURL)
+	o := canonicalOrigin(p.config().LegacyChatOrigin)
+	if o != "" {
+		return o
+	}
+	o = canonicalOrigin(*p.API.GetConfig().ServiceSettings.SiteURL)
 	if o == "" {
 		panic("SiteURL must be an https origin")
 	}
@@ -145,6 +158,9 @@ func noStore(w http.ResponseWriter) {
 
 func (p *Plugin) ServeHTTP(c *plugin.Context, w http.ResponseWriter, r *http.Request) {
 	userID := r.Header.Get("Mattermost-User-Id")
+	if p.serveV2(c, w, r, userID) {
+		return
+	}
 	switch r.URL.Path {
 	case "/signin":
 		p.startSignin(c, w, r, userID, "/login")
@@ -170,6 +186,8 @@ func (p *Plugin) ServeHTTP(c *plugin.Context, w http.ResponseWriter, r *http.Req
 		p.setNickname(w, r, userID)
 	case "/api/v1/profiles":
 		p.profiles(w, r)
+	case "/api/v1/grant":
+		p.grant(w, r)
 	default:
 		http.NotFound(w, r)
 	}
@@ -250,6 +268,10 @@ func writeJSON(w http.ResponseWriter, v any) {
 }
 
 func (p *Plugin) status(c *plugin.Context, w http.ResponseWriter, userID string) {
+	p.writeStatus(c, w, userID, false, false)
+}
+
+func (p *Plugin) writeStatus(c *plugin.Context, w http.ResponseWriter, userID string, shared, pending bool) {
 	if userID == "" || c.SessionId == "" {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
@@ -259,7 +281,12 @@ func (p *Plugin) status(c *plugin.Context, w http.ResponseWriter, userID string)
 		http.Error(w, "kv error", http.StatusInternalServerError)
 		return
 	}
-	writeJSON(w, map[string]bool{"chain": v == nil})
+	status := map[string]bool{"chain": v == nil}
+	if shared {
+		status["shared"] = true
+		status["chain"] = status["chain"] || pending
+	}
+	writeJSON(w, status)
 }
 
 // DisplayName is the one name all three sites show: nickname, else username.
@@ -278,8 +305,8 @@ type profile struct {
 	Active      bool   `json:"active"`
 }
 
-// profiles lets the trusted forum and website clients pull name and status changes.
-func (p *Plugin) profiles(w http.ResponseWriter, r *http.Request) {
+// client authenticates a trusted site's back-channel call (Basic client id and secret).
+func (p *Plugin) client(w http.ResponseWriter, r *http.Request) (string, bool) {
 	id, secret, ok := r.BasicAuth()
 	allowed := false
 	for _, a := range strings.Split(p.config().ProfileClientIDs, ",") {
@@ -295,6 +322,39 @@ func (p *Plugin) profiles(w http.ResponseWriter, r *http.Request) {
 	if !allowed {
 		w.Header().Set("WWW-Authenticate", `Basic realm="osai"`)
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
+	}
+	return id, allowed
+}
+
+// grant tells a site, once, which browser session stands behind the
+// prompt=none authorization it just redeemed (by its state).
+func (p *Plugin) grant(w http.ResponseWriter, r *http.Request) {
+	id, ok := p.client(w, r)
+	if !ok {
+		return
+	}
+	g, expiresAt, found, err := p.grantFor(id, r.URL.Query().Get("state"))
+	if err != nil {
+		p.API.LogError("grant lookup failed", "err", err.Error())
+		http.Error(w, "grant lookup failed", http.StatusInternalServerError)
+		return
+	}
+	if !found {
+		http.NotFound(w, r)
+		return
+	}
+	writeJSON(w, map[string]any{"grant": g.Grant, "mm_user_id": g.UserID, "expires_at": expiresAt})
+}
+
+type endedEntry struct {
+	Grant string `json:"grant"`
+	endedGrant
+}
+
+// profiles lets the trusted clients pull name and status changes, and the
+// browser sessions (grants) that ended.
+func (p *Plugin) profiles(w http.ResponseWriter, r *http.Request) {
+	if _, ok := p.client(w, r); !ok {
 		return
 	}
 	since, err := strconv.ParseInt(r.URL.Query().Get("since"), 10, 64)
@@ -303,6 +363,23 @@ func (p *Plugin) profiles(w http.ResponseWriter, r *http.Request) {
 	}
 	out := []profile{}
 	cursor := since
+	if err := p.sweepLive(time.Now()); err != nil {
+		p.API.LogError("ended session sweep failed", "err", err.Error())
+		http.Error(w, "ended session sweep failed", http.StatusServiceUnavailable)
+		return
+	}
+	ended, _, err := p.endedGrants()
+	if err != nil {
+		http.Error(w, "ended session record failed", http.StatusInternalServerError)
+		return
+	}
+	endedOut := []endedEntry{}
+	for grant, e := range ended {
+		if e.At >= since {
+			endedOut = append(endedOut, endedEntry{grant, e})
+			cursor = max(cursor, e.At)
+		}
+	}
 	for page := 0; ; page++ {
 		users, appErr := p.API.GetUsers(&model.UserGetOptions{Page: page, PerPage: 200})
 		if appErr != nil {
@@ -314,24 +391,26 @@ func (p *Plugin) profiles(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			out = append(out, profile{u.Id, u.Username, DisplayName(u), u.DeleteAt == 0})
-			if u.UpdateAt > cursor {
-				cursor = u.UpdateAt
-			}
+			cursor = max(cursor, u.UpdateAt)
 		}
 		if len(users) < 200 {
 			break
 		}
 	}
-	writeJSON(w, map[string]any{"cursor": cursor, "users": out})
+	writeJSON(w, map[string]any{"cursor": cursor, "users": out, "ended_sessions": endedOut})
 }
 
 var accountPage = template.Must(template.ParseFS(assets, "assets/account.html"))
 
 func (p *Plugin) account(w http.ResponseWriter, r *http.Request, userID string) {
+	cfg := p.config()
+	p.renderAccount(w, r, userID, p.chatOrigin(), pluginBase, cfg.ForumOrigin, cfg.WWWOrigin, cfg.RocketOrigin)
+}
+
+func (p *Plugin) renderAccount(w http.ResponseWriter, r *http.Request, userID, chat, routeBase, forum, www, rocket string) {
 	noStore(w)
-	chat := p.chatOrigin()
 	if userID == "" {
-		http.Redirect(w, r, chat+pluginBase+"/signin?return="+url.QueryEscape(chat+pluginBase+"/account"), http.StatusFound)
+		http.Redirect(w, r, chat+routeBase+"/signin?return="+url.QueryEscape(chat+routeBase+"/account"), http.StatusFound)
 		return
 	}
 	u, appErr := p.API.GetUser(userID)
@@ -343,8 +422,8 @@ func (p *Plugin) account(w http.ResponseWriter, r *http.Request, userID string) 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = accountPage.Execute(w, map[string]string{
 		"Username": u.Username, "DisplayName": DisplayName(u), "Nickname": u.Nickname,
-		"Chat": chat, "Forum": canonicalOrigin(cfg.ForumOrigin), "WWW": canonicalOrigin(cfg.WWWOrigin),
-		"Rocket": canonicalOrigin(cfg.RocketOrigin), "Team": cfg.TeamName, "Base": pluginBase,
+		"Chat": chat, "Forum": canonicalOrigin(forum), "WWW": canonicalOrigin(www),
+		"Rocket": canonicalOrigin(rocket), "Team": cfg.TeamName, "Base": pluginBase, "AuthBase": routeBase,
 	})
 }
 
