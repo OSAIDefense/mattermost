@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 import classNames from 'classnames';
 import React from 'react';
@@ -7,6 +8,8 @@ import {FormattedMessage} from 'react-intl';
 
 import type {Channel} from '@mattermost/types/channels';
 import type {UserProfile} from '@mattermost/types/users';
+
+import {isReadOnlyMirror} from 'utils/read_only_mirror';
 
 import ChannelInfoButton from './channel_info_button';
 import CollapseLhsButton from './collapse_lhs_button';
@@ -44,6 +47,12 @@ export default class MobileChannelHeader extends React.PureComponent<Props> {
 
     hideSidebars = (e: Event) => {
         if (this.props.isMobileView) {
+            if (isReadOnlyMirror) {
+                if (!(e.target instanceof Element) || !e.target.closest('.navbar-toggle')) {
+                    this.props.actions.closeLhs();
+                }
+                return;
+            }
             if (this.props.isRHSOpen) {
                 this.props.actions.closeRhs();
             }
@@ -61,7 +70,9 @@ export default class MobileChannelHeader extends React.PureComponent<Props> {
         const {user, channel, isMuted, inGlobalThreads, inDrafts} = this.props;
 
         let heading;
-        if (inGlobalThreads) {
+        if (isReadOnlyMirror) {
+            heading = channel?.display_name || 'Channels';
+        } else if (inGlobalThreads) {
             heading = (
                 <FormattedMessage
                     id='globalThreads.heading'
@@ -107,19 +118,23 @@ export default class MobileChannelHeader extends React.PureComponent<Props> {
                                     {heading}
                                 </div>
                                 <div className='spacer'/>
-                                {channel && (
+                                {!isReadOnlyMirror && channel && (
                                     <ChannelInfoButton
                                         channel={channel}
                                     />
                                 )}
-                                {channel && (
+                                {!isReadOnlyMirror && channel && (
                                     <MobileChannelHeaderPlugins
                                         channel={channel}
                                         isDropdown={false}
                                     />
                                 )}
-                                <ShowSearchButton/>
-                                <CollapseRhsButton/>
+                                {isReadOnlyMirror ? <span className='mirror-read-only-label'>{'Read-only'}</span> : (
+                                    <>
+                                        <ShowSearchButton/>
+                                        <CollapseRhsButton/>
+                                    </>
+                                )}
                             </div>
                         </div>
                     </nav>

@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 import {
     useFloating,
@@ -24,6 +25,7 @@ import type {Channel} from '@mattermost/types/channels';
 import type {UserProfile} from '@mattermost/types/users';
 
 import {A11yClassNames, OverlaysTimings, OverlayTransitionStyles, RootHtmlPortalId} from 'utils/constants';
+import {isReadOnlyMirror} from 'utils/read_only_mirror';
 
 import ProfilePopover from './profile_popover';
 
@@ -83,6 +85,22 @@ interface Props<TriggerComponentType> {
 }
 
 export function ProfilePopoverController<TriggerComponentType = HTMLSpanElement>(props: Props<TriggerComponentType>) {
+    if (isReadOnlyMirror) {
+        return (
+            <span
+                id={props.triggerComponentId}
+                className={props.triggerComponentClass}
+                style={props.triggerComponentStyle}
+            >
+                {props.children}
+            </span>
+        );
+    }
+
+    return <InteractiveProfilePopover {...props}/>;
+}
+
+function InteractiveProfilePopover<TriggerComponentType>(props: Props<TriggerComponentType>) {
     const intl = useIntl();
 
     const profileAriaLabel = intl.formatMessage({id: 'profile_popover.aria_label.without_username', defaultMessage: 'profile popover'});

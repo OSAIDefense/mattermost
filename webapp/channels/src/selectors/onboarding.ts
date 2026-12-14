@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified to keep shared selectors independent of the onboarding UI.
 
 import {createSelector} from 'mattermost-redux/selectors/create_selector';
 import {get as getString, getBool, makeGetCategory} from 'mattermost-redux/selectors/entities/preferences';
@@ -7,7 +8,7 @@ import {getCurrentUser, isFirstAdmin} from 'mattermost-redux/selectors/entities/
 
 import {getIsMobileView} from 'selectors/views/browser';
 
-import {OnboardingTaskCategory, OnboardingTaskList} from 'components/onboarding_tasks';
+import {OnboardingTaskCategory, OnboardingTaskList} from 'components/onboarding_tasks/constants';
 
 import {RecommendedNextStepsLegacy, Preferences} from 'utils/constants';
 

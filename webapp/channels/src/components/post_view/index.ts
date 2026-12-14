@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 import {connect} from 'react-redux';
 import {withRouter} from 'react-router-dom';
@@ -15,6 +16,7 @@ import {getTeamByName, getTeamMemberships} from 'mattermost-redux/selectors/enti
 import {getUser} from 'mattermost-redux/selectors/entities/users';
 
 import {Constants} from 'utils/constants';
+import {isReadOnlyMirror} from 'utils/read_only_mirror';
 
 import type {GlobalState} from 'types/store';
 
@@ -69,7 +71,7 @@ function makeMapStateToProps() {
         }
 
         const teamMemberships = getTeamMemberships(state);
-        const channelLoading = isChannelLoading(params!, channel, team, teammate, teamMemberships);
+        const channelLoading = isReadOnlyMirror ? !channel : isChannelLoading(params!, channel, team, teammate, teamMemberships);
         const unreadScrollPosition = getUnreadScrollPositionPreference(state);
         return {
             unreadScrollPosition,

@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 import React from 'react';
 
@@ -8,6 +9,7 @@ import type {ActionResult} from 'mattermost-redux/types/actions';
 import type {updateNewMessagesAtInChannel} from 'actions/global_actions';
 import {mark} from 'actions/telemetry_actions';
 import type {LoadPostsParameters, LoadPostsReturnValue, CanLoadMorePosts} from 'actions/views/channel';
+import {recoverMirrorHistory} from 'actions/websocket_actions';
 
 import LoadingScreen from 'components/loading_screen';
 import VirtPostList from 'components/post_view/post_list_virtualized/post_list_virtualized';
@@ -15,6 +17,7 @@ import VirtPostList from 'components/post_view/post_list_virtualized/post_list_v
 import {PostRequestTypes, Constants} from 'utils/constants';
 import {clearChannelSwitchMarks, Mark, Measure, measureAndReport} from 'utils/performance_telemetry';
 import {getOldestPostId, getLatestPostId} from 'utils/post_utils';
+import {isReadOnlyMirror} from 'utils/read_only_mirror';
 
 const MAX_NUMBER_OF_AUTO_RETRIES = 3;
 export const MAX_EXTRA_PAGES_LOADED = 30;
@@ -171,7 +174,7 @@ interface State {
 // The channel intro changes height once the total user count loads, so hold the loading screen until then
 // to avoid shifting the post list. This only applies before the list is first shown for a channel.
 function isWaitingForTotalUsersStats(needsTotalUsersStats: boolean | undefined, state: State) {
-    return Boolean(needsTotalUsersStats) && !state.postListShown && !state.stoppedWaitingForTotalUsersStats;
+    return !isReadOnlyMirror && Boolean(needsTotalUsersStats) && !state.postListShown && !state.stoppedWaitingForTotalUsersStats;
 }
 
 export default class PostList extends React.PureComponent<Props, State> {
@@ -231,7 +234,7 @@ export default class PostList extends React.PureComponent<Props, State> {
         }
 
         // Fetched alongside the posts since the intro may need it as soon as they arrive
-        if (this.props.isTotalUsersCountUnknown) {
+        if (!isReadOnlyMirror && this.props.isTotalUsersCountUnknown) {
             this.loadTotalUsersStats();
         }
     }
@@ -273,17 +276,21 @@ export default class PostList extends React.PureComponent<Props, State> {
         const {focusedPostId, isFirstLoad, latestPostTimeStamp, isPrefetchingInProcess, actions} = this.props;
         if (focusedPostId) {
             await actions.loadPostsAround(channelId, focusedPostId);
+        } else if (isReadOnlyMirror && isFirstLoad) {
+            await actions.loadLatestPosts(channelId);
         } else if (isFirstLoad) {
             if (!isPrefetchingInProcess) {
                 await actions.loadUnreads(channelId);
             }
+        } else if (isReadOnlyMirror) {
+            // The mirror already loaded the channel snapshot before mounting.
         } else if (latestPostTimeStamp) {
             await actions.syncPostsInChannel(channelId, latestPostTimeStamp, false);
         } else {
             await actions.loadLatestPosts(channelId);
         }
 
-        if (!focusedPostId) {
+        if (!focusedPostId && !isReadOnlyMirror) {
             // Posts are marked as read from here to not cause a race when loading posts
             // marking channel as read and viewed after calling for posts in channel
             this.props.actions.markChannelAsRead(channelId);
@@ -304,6 +311,10 @@ export default class PostList extends React.PureComponent<Props, State> {
             type,
             perPage,
         });
+
+        if (isReadOnlyMirror && (!this.mounted || recoverMirrorHistory(channelId, error))) {
+            return {error};
+        }
 
         if (type === PostRequestTypes.BEFORE_ID) {
             this.setState({loadingOlderPosts: false});

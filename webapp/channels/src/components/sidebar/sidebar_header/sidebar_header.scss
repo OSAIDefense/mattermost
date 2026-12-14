@@ -1,3 +1,5 @@
+// Modified for the read-only mirror.
+
 .sidebarHeaderContainer {
     display: flex;
     height: 55px;
@@ -8,6 +10,7 @@
     padding: 0 16px;
     color: var(--sidebar-header-text-color);
 
+    .sidebarHeader_teamName,
     button#sidebarTeamMenuButton {
         overflow: hidden;
         padding: 2px 6px;
@@ -15,7 +18,16 @@
         font-family: Metropolis, sans-serif;
         font-size: 16px;
         gap: 1px;
+    }
 
+    .sidebarHeader_teamName {
+        margin: 0;
+        font-weight: 600;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    button#sidebarTeamMenuButton {
         &:hover {
             background: rgba(var(--sidebar-header-text-color-rgb), 0.08);
         }

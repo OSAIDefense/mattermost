@@ -1,7 +1,7 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
-import classNames from 'classnames';
 import React, {lazy, useEffect} from 'react';
 import {useDispatch, useSelector} from 'react-redux';
 
@@ -34,6 +34,22 @@ const BODY_CLASS_FOR_CHANNEL = ['channel-view'];
 type Props = {
     shouldRenderCenterChannel: boolean;
 };
+
+export function ChannelLayout({sidebar, children, beforeContent}: {sidebar: React.ReactNode; children: React.ReactNode; beforeContent?: React.ReactNode}) {
+    return (
+        <>
+            {sidebar}
+            <div
+                id='channel_view'
+                className='channel-view'
+                data-testid='channel_view'
+            >
+                {beforeContent}
+                <div className='container-fluid channel-view-inner'>{children}</div>
+            </div>
+        </>
+    );
+}
 
 export default function ChannelController(props: Props) {
     const isMobileView = useSelector(getIsMobileView);
@@ -76,22 +92,21 @@ export default function ChannelController(props: Props) {
         <>
             <CRTPostsChannelResetWatcher/>
             <QueryParamActionController/>
-            <Sidebar/>
-            <div
-                id='channel_view'
-                className='channel-view'
-                data-testid='channel_view'
+            <ChannelLayout
+                sidebar={<Sidebar/>}
+                beforeContent={(
+                    <>
+                        <UnreadsStatusHandler/>
+                        <ProductNoticesModal/>
+                        <QuoteSelectionButton/>
+                        {enableMarkAllReadShortcut && <MarkAllAsReadToast/>}
+                    </>
+                )}
             >
-                <UnreadsStatusHandler/>
-                <ProductNoticesModal/>
-                <QuoteSelectionButton/>
-                {enableMarkAllReadShortcut && <MarkAllAsReadToast/>}
-                <div className={classNames('container-fluid channel-view-inner')}>
-                    {props.shouldRenderCenterChannel ? <CenterChannel/> : <LoadingScreen centered={true}/>}
-                    <Pluggable pluggableName='Root'/>
-                    <ResetStatusModal/>
-                </div>
-            </div>
+                {props.shouldRenderCenterChannel ? <CenterChannel/> : <LoadingScreen centered={true}/>}
+                <Pluggable pluggableName='Root'/>
+                <ResetStatusModal/>
+            </ChannelLayout>
             {isMobileView && <MobileSidebarRight/>}
         </>
     );

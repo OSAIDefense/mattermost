@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 import classNames from 'classnames';
 import React, {useLayoutEffect, useRef, useState} from 'react';
@@ -65,6 +66,7 @@ import GuestTag from 'components/widgets/tag/guest_tag';
 
 import {Constants, StoragePrefixes} from 'utils/constants';
 import {getIntl} from 'utils/i18n';
+import {isReadOnlyMirror} from 'utils/read_only_mirror';
 import * as Utils from 'utils/utils';
 
 import type {GlobalState} from 'types/store';
@@ -123,7 +125,7 @@ export interface WrappedChannel {
 
 type Props = SuggestionProps<WrappedChannel> & {
     id: string;
-    channelMember: ChannelMembership;
+    channelMember?: ChannelMembership;
     collapsedThreads: boolean;
     dmChannelTeammate?: UserProfile;
     hasDraft: boolean;
@@ -171,31 +173,24 @@ export const SwitchChannelSuggestion = React.forwardRef<HTMLLIElement, Props>(({
     });
 
     let badge = null;
-    if ((member && member.notify_props) || item.unread_mentions) {
-        let unreadMentions;
-        if (item.unread_mentions) {
-            unreadMentions = item.unread_mentions;
-        } else {
-            unreadMentions = collapsedThreads ? member.mention_count_root : member.mention_count;
-        }
-        if (unreadMentions > 0 && !channelIsArchived) {
-            badge = (
-                <div
-                    id={ids.unreadBadge}
-                    className={classNames('suggestion-list_unread-mentions', (isPartOfOnlyOneTeam ? 'position-end' : ''))}
-                    aria-label={formatMessage({
-                        id: 'channel_switch_modal.unreadMentions',
-                        defaultMessage: '{count, number} {count, plural, one {unread notification} other {unread notifications}}',
-                    }, {
-                        count: unreadMentions,
-                    })}
-                >
-                    <span className='badge'>
-                        {unreadMentions}
-                    </span>
-                </div>
-            );
-        }
+    const unreadMentions = item.unread_mentions || (member?.notify_props && (collapsedThreads ? member.mention_count_root : member.mention_count)) || 0;
+    if (unreadMentions > 0 && !channelIsArchived) {
+        badge = (
+            <div
+                id={ids.unreadBadge}
+                className={classNames('suggestion-list_unread-mentions', (isPartOfOnlyOneTeam ? 'position-end' : ''))}
+                aria-label={formatMessage({
+                    id: 'channel_switch_modal.unreadMentions',
+                    defaultMessage: '{count, number} {count, plural, one {unread notification} other {unread notifications}}',
+                }, {
+                    count: unreadMentions,
+                })}
+            >
+                <span className='badge'>
+                    {unreadMentions}
+                </span>
+            </div>
+        );
     }
 
     let name = channel.display_name;
@@ -440,6 +435,19 @@ type OwnProps = SuggestionProps<WrappedChannel>;
 function mapStateToPropsForSwitchChannelSuggestion(state: GlobalState, ownProps: OwnProps) {
     const channel = ownProps.item && ownProps.item.channel;
     const channelId = channel ? channel.id : '';
+    if (isReadOnlyMirror) {
+        return {
+            channelMember: undefined,
+            hasDraft: false,
+            dmChannelTeammate: undefined,
+            status: undefined,
+            collapsedThreads: false,
+            team: undefined,
+            isPartOfOnlyOneTeam: true,
+            discoverableNonMember: false,
+            hasPendingJoinRequest: false,
+        };
+    }
     const draft = channelId ? getPostDraft(state, StoragePrefixes.DRAFT, channelId) : false;
 
     let dmChannelTeammate;
@@ -701,6 +709,14 @@ export default class SwitchChannelProvider extends Provider {
     private lastRemoteChannels: ChannelItem[] = [];
     private lastRemoteUsers: UserProfile[] = [];
 
+    getReadOnlyChannels(): Channel[] {
+        const state = this.store.getState();
+        const teamId = getCurrentTeamId(state);
+        return getChannelsInAllTeams(state).filter((channel) => channel.team_id === teamId &&
+            channel.type === Constants.OPEN_CHANNEL && channel.delete_at === 0 &&
+            (channel.name === 'town-square' || channel.name === 'web'));
+    }
+
     /**
      * whenever this gets adjusted/refactored to not call the callback twice we need to adjust the behavior in
      * the ForwardPostChannelSelect component as well.
@@ -708,6 +724,26 @@ export default class SwitchChannelProvider extends Provider {
      * @see {@link components/forward_post_modal/forward_post_channel_select.tsx}
      */
     handlePretextChanged(channelPrefix: string, resultsCallback: ResultsCallback<WrappedChannel>) {
+        if (isReadOnlyMirror) {
+            const query = channelPrefix.trim().toLowerCase();
+            const channels = this.getReadOnlyChannels().filter((channel) => channel.display_name.toLowerCase().includes(query) || channel.name.includes(query));
+            resultsCallback({
+                matchedPretext: channelPrefix,
+                groups: channels.length ? [{
+                    key: 'channels',
+                    label: defineMessage({id: 'suggestion.channels', defaultMessage: 'Channels'}),
+                    items: channels.map((channel) => ({
+                        channel,
+                        name: channel.name,
+                        type: Constants.MENTION_PUBLIC_CHANNELS,
+                        deactivated: false,
+                    })),
+                    terms: channels.map(({id}) => id),
+                    component: ConnectedSwitchChannelSuggestion,
+                }] : [],
+            });
+            return true;
+        }
         if (channelPrefix) {
             this.startNewRequest(channelPrefix);
             if (this.shouldCancelDispatch(channelPrefix)) {

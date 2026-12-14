@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 import React from 'react';
 import {FormattedMessage} from 'react-intl';
@@ -13,6 +14,7 @@ import Constants, {ModalIdentifiers} from 'utils/constants';
 import {injectIntl} from 'utils/inject_intl';
 import type {WrappedComponentProps} from 'utils/inject_intl';
 import * as Keyboard from 'utils/keyboard';
+import {isReadOnlyMirror} from 'utils/read_only_mirror';
 import * as Utils from 'utils/utils';
 
 import type {ModalData} from 'types/actions';
@@ -96,7 +98,7 @@ class ChannelNavigator extends React.PureComponent<Props> {
 
         return (
             <div className={'SidebarChannelNavigator webapp'}>
-                {!this.props.showUnreadsCategory && <ChannelFilter/>}
+                {!isReadOnlyMirror && !this.props.showUnreadsCategory && <ChannelFilter/>}
                 <button
                     className={'SidebarChannelNavigator_jumpToButton'}
                     onClick={this.openQuickSwitcher}

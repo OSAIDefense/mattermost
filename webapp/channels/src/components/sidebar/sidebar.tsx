@@ -1,8 +1,11 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 import classNames from 'classnames';
 import React, {lazy} from 'react';
+
+import type {Channel} from '@mattermost/types/channels';
 
 import {makeAsyncComponent} from 'components/async_load';
 import DataPrefetch from 'components/data_prefetch';
@@ -34,11 +37,13 @@ const UserSettingsModal = makeAsyncComponent('UserSettingsModal', lazy(() => imp
 
 type Props = {
     teamId: string;
+    mirrorChannels?: Channel[];
     canCreatePublicChannel: boolean;
     canCreatePrivateChannel: boolean;
     canJoinPublicChannel: boolean;
     isOpen: boolean;
     actions: {
+        closeLhs?: () => void;
         fetchMyCategories: (teamId: string) => void;
         openModal: <P>(modalData: ModalData<P>) => void;
         closeModal: (modalId: string) => void;
@@ -71,6 +76,10 @@ export default class Sidebar extends React.PureComponent<Props, State> {
     }
 
     componentDidMount() {
+        if (this.props.mirrorChannels) {
+            window.addEventListener('keydown', this.handleMirrorEscape, true);
+            return;
+        }
         if (this.props.teamId) {
             this.props.actions.fetchMyCategories(this.props.teamId);
         }
@@ -80,15 +89,29 @@ export default class Sidebar extends React.PureComponent<Props, State> {
     }
 
     componentDidUpdate(prevProps: Props) {
+        if (this.props.mirrorChannels) {
+            if (this.props.isMobileView && this.props.isOpen && !prevProps.isOpen) {
+                document.querySelector<HTMLElement>('#SidebarContainer [aria-current="page"]')?.focus();
+            }
+            return;
+        }
         if (this.props.teamId && prevProps.teamId !== this.props.teamId) {
             this.props.actions.fetchMyCategories(this.props.teamId);
         }
     }
 
     componentWillUnmount() {
+        window.removeEventListener('keydown', this.handleMirrorEscape, true);
         window.removeEventListener('click', this.handleClickClearChannelSelection);
         window.removeEventListener('keydown', this.handleKeyDownEvent);
     }
+
+    handleMirrorEscape = (event: KeyboardEvent) => {
+        if (event.key === 'Escape' && this.props.isMobileView && this.props.isOpen && !document.querySelector('[aria-modal="true"]')) {
+            this.props.actions.closeLhs?.();
+            document.getElementById('mirror-channel-toggle')?.focus();
+        }
+    };
 
     handleClickClearChannelSelection = (event: MouseEvent) => {
         if (event.defaultPrevented) {
@@ -244,6 +267,7 @@ export default class Sidebar extends React.PureComponent<Props, State> {
                         showCreateUserGroupModal={this.showCreateUserGroupModal}
                         invitePeopleModal={this.invitePeopleModal}
                         showCreateCategoryModal={this.showCreateCategoryModal}
+                        readOnly={Boolean(this.props.mirrorChannels)}
                         canCreateChannel={this.props.canCreatePrivateChannel || this.props.canCreatePublicChannel}
                         canJoinPublicChannel={this.props.canJoinPublicChannel}
                         handleOpenDirectMessagesModal={this.handleOpenMoreDirectChannelsModal}
@@ -260,17 +284,22 @@ export default class Sidebar extends React.PureComponent<Props, State> {
                 >
                     <ChannelNavigator/>
                 </div>
-                <div className='sidebar--left__icons'>
-                    <Pluggable pluggableName='LeftSidebarHeader'/>
-                </div>
+                {!this.props.mirrorChannels &&
+                    <div className='sidebar--left__icons'>
+                        <Pluggable pluggableName='LeftSidebarHeader'/>
+                    </div>}
                 <SidebarList
+                    mirrorChannels={this.props.mirrorChannels}
                     handleOpenMoreDirectChannelsModal={this.handleOpenMoreDirectChannelsModal}
                     onDragStart={this.onDragStart}
                     onDragEnd={this.onDragEnd}
                 />
-                <DataPrefetch/>
-                <SidebarJoinRequestCountsSync/>
-                {this.renderModals()}
+                {!this.props.mirrorChannels &&
+                    <>
+                        <DataPrefetch/>
+                        <SidebarJoinRequestCountsSync/>
+                        {this.renderModals()}
+                    </>}
             </ResizableLhs>
         );
     }

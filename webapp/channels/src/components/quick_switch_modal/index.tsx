@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 import {connect} from 'react-redux';
 import {bindActionCreators} from 'redux';
@@ -10,6 +11,7 @@ import type {Channel} from '@mattermost/types/channels';
 import {withdrawMyChannelJoinRequest} from 'mattermost-redux/actions/channels';
 
 import {joinChannelById, switchToChannel} from 'actions/views/channel';
+import {close as closeLhs} from 'actions/views/lhs';
 import {openModal} from 'actions/views/modals';
 import {closeRightHandSide} from 'actions/views/rhs';
 import {getIsRhsOpen, getRhsState} from 'selectors/rhs';
@@ -36,6 +38,7 @@ function mapDispatchToProps(dispatch: Dispatch) {
         joinChannelById,
         switchToChannel,
         closeRightHandSide,
+        closeLhs,
         withdrawJoinRequest: withdrawMyChannelJoinRequest,
     }, dispatch);
 

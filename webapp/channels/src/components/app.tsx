@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified to select the read-only mirror entry point at build time.
 
 import React, {lazy} from 'react';
 import {Provider} from 'react-redux';
@@ -10,7 +11,11 @@ import store from 'stores/redux_store';
 import {makeAsyncComponent} from 'components/async_load';
 
 import {getHistory} from 'utils/browser_history';
-const LazyRoot = lazy(() => import('components/root'));
+import {isReadOnlyMirror} from 'utils/read_only_mirror';
+
+const LazyRoot = isReadOnlyMirror ?
+    lazy(() => import('components/read_only_mirror/read_only_mirror')) :
+    lazy(() => import('components/root'));
 
 const Root = makeAsyncComponent('Root', LazyRoot);
 

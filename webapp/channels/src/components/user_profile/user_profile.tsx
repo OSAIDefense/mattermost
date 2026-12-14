@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 import type {ReactNode} from 'react';
 import React, {useEffect} from 'react';
@@ -12,6 +13,7 @@ import BotTag from 'components/widgets/tag/bot_tag';
 import GuestTag from 'components/widgets/tag/guest_tag';
 import ImportedInactiveTag from 'components/widgets/tag/imported_inactive_tag';
 
+import {isReadOnlyMirror} from 'utils/read_only_mirror';
 import {imageURLForUser, getUsername} from 'utils/utils';
 
 import {generateColor} from './utils';
@@ -60,7 +62,7 @@ export default function UserProfile({
         userStyle = {color: userColor};
     }
 
-    if (disablePopover) {
+    if (disablePopover || isReadOnlyMirror) {
         return (
             <div
                 className='user-popover'

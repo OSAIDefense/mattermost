@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for read-only mirror navigation.
 
 import classNames from 'classnames';
 import React, {type JSX} from 'react';
@@ -22,6 +23,7 @@ import {injectIntl} from 'utils/inject_intl';
 import type {WrappedComponentProps} from 'utils/inject_intl';
 import {cmdOrCtrlPressed} from 'utils/keyboard';
 import {Mark} from 'utils/performance_telemetry';
+import {isReadOnlyMirror} from 'utils/read_only_mirror';
 
 import type {RhsState} from 'types/store/rhs';
 
@@ -82,6 +84,7 @@ type Props = WrappedComponentProps & {
         multiSelectChannelAdd: (channelId: string) => void;
         unsetEditingPost: () => void;
         closeRightHandSide: () => void;
+        closeMirrorDrawer?: () => void;
         fetchChannelRemotes: (channelId: string) => void;
     };
 };
@@ -159,6 +162,12 @@ export class SidebarChannelLink extends React.PureComponent<Props, State> {
     };
 
     handleChannelClick = (event: React.MouseEvent<HTMLAnchorElement>): void => {
+        if (isReadOnlyMirror) {
+            if (!event.defaultPrevented && event.button === 0 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+                this.props.actions.closeMirrorDrawer?.();
+            }
+            return;
+        }
         mark(Mark.ChannelLinkClicked);
         this.handleSelectChannel(event);
 
@@ -209,7 +218,7 @@ export class SidebarChannelLink extends React.PureComponent<Props, State> {
 
         // firstChannelName is based on channel.name,
         // but we want to display `display_name` to the user, so we check against `.name` for channel equality but pass in the .display_name value
-        if (firstChannelName === channel.name || (!firstChannelName && showChannelsTutorialStep && channel.name === Constants.DEFAULT_CHANNEL)) {
+        if (!isReadOnlyMirror && (firstChannelName === channel.name || (!firstChannelName && showChannelsTutorialStep && channel.name === Constants.DEFAULT_CHANNEL))) {
             channelsTutorialTip = firstChannelName ? (<ChannelsAndDirectMessagesTour firstChannelName={channel.display_name}/>) : <ChannelsAndDirectMessagesTour/>;
         }
 
@@ -231,7 +240,7 @@ export class SidebarChannelLink extends React.PureComponent<Props, State> {
             );
         }
 
-        const customStatus = this.props.teammateId ? (
+        const customStatus = !isReadOnlyMirror && this.props.teammateId ? (
             <CustomStatusEmoji
                 userID={this.props.teammateId}
                 showTooltip={true}
@@ -246,7 +255,7 @@ export class SidebarChannelLink extends React.PureComponent<Props, State> {
             />
         ) : null;
 
-        const sharedChannelIcon = this.props.isSharedChannel ? (
+        const sharedChannelIcon = !isReadOnlyMirror && this.props.isSharedChannel ? (
             <SharedChannelIndicator
                 className='icon'
                 withTooltip={true}
@@ -265,43 +274,49 @@ export class SidebarChannelLink extends React.PureComponent<Props, State> {
                 >
                     {labelElement}
                     {customStatus}
-                    <Pluggable
-                        pluggableName='SidebarChannelLinkLabel'
-                        channel={this.props.channel}
-                    />
+                    {!isReadOnlyMirror && (
+                        <Pluggable
+                            pluggableName='SidebarChannelLinkLabel'
+                            channel={this.props.channel}
+                        />
+                    )}
                     {sharedChannelIcon}
                 </div>
-                <ChannelPencilIcon id={channel.id}/>
-                <ChannelMentionBadge
-                    unreadMentions={unreadMentions}
-                    hasUrgent={hasUrgent}
-                    tooltip={hasUrgent ? messages.urgentMentionTooltip : undefined}
-                />
-                {this.props.hasPendingJoinRequests && (
-                    <span
-                        className='SidebarChannelLink__join-request-dot'
-                        aria-label={this.props.intl.formatMessage({
-                            id: 'sidebar_channel.join_requests_pending',
-                            defaultMessage: 'Pending join requests',
-                        })}
-                    />
+                {!isReadOnlyMirror && (
+                    <>
+                        <ChannelPencilIcon id={channel.id}/>
+                        <ChannelMentionBadge
+                            unreadMentions={unreadMentions}
+                            hasUrgent={hasUrgent}
+                            tooltip={hasUrgent ? messages.urgentMentionTooltip : undefined}
+                        />
+                        {this.props.hasPendingJoinRequests && (
+                            <span
+                                className='SidebarChannelLink__join-request-dot'
+                                aria-label={this.props.intl.formatMessage({
+                                    id: 'sidebar_channel.join_requests_pending',
+                                    defaultMessage: 'Pending join requests',
+                                })}
+                            />
+                        )}
+                        <div
+                            className={classNames(
+                                'SidebarMenu',
+                                'MenuWrapper',
+                                {menuOpen: this.state.isMenuOpen},
+                                {'MenuWrapper--open': this.state.isMenuOpen},
+                            )}
+                        >
+                            <SidebarChannelMenu
+                                channel={channel}
+                                channelLink={link}
+                                isUnread={isUnread}
+                                channelLeaveHandler={this.props.channelLeaveHandler}
+                                onMenuToggle={this.handleMenuToggle}
+                            />
+                        </div>
+                    </>
                 )}
-                <div
-                    className={classNames(
-                        'SidebarMenu',
-                        'MenuWrapper',
-                        {menuOpen: this.state.isMenuOpen},
-                        {'MenuWrapper--open': this.state.isMenuOpen},
-                    )}
-                >
-                    <SidebarChannelMenu
-                        channel={channel}
-                        channelLink={link}
-                        isUnread={isUnread}
-                        channelLeaveHandler={this.props.channelLeaveHandler}
-                        onMenuToggle={this.handleMenuToggle}
-                    />
-                </div>
             </>
         );
 
@@ -320,6 +335,7 @@ export class SidebarChannelLink extends React.PureComponent<Props, State> {
                 className={className}
                 id={`sidebarItem_${channel.name}`}
                 aria-label={this.getAriaLabel()}
+                aria-current={isReadOnlyMirror && isChannelSelected ? 'page' : undefined}
                 to={link}
                 onClick={this.handleChannelClick}
                 tabIndex={0}

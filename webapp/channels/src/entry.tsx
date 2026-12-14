@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 import React from 'react';
 import ReactDOMClient from 'react-dom/client';
@@ -7,6 +8,7 @@ import ReactDOMClient from 'react-dom/client';
 import App from 'components/app';
 
 import {registerGlobalErrorHandlers} from 'utils/global_error_handler';
+import {isReadOnlyMirror} from 'utils/read_only_mirror';
 import {setCSRFFromCookie} from 'utils/utils';
 
 // Import our styles
@@ -26,8 +28,10 @@ declare global {
 // This is for anything that needs to be done for ALL react components.
 // This runs before we start to render anything.
 function preRenderSetup(onPreRenderSetupReady: () => void) {
-    registerGlobalErrorHandlers();
-    setCSRFFromCookie();
+    if (!isReadOnlyMirror) {
+        registerGlobalErrorHandlers();
+        setCSRFFromCookie();
+    }
     onPreRenderSetupReady();
 }
 

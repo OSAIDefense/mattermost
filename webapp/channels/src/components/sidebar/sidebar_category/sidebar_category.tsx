@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 import {Draggable, Droppable} from '@hello-pangea/dnd';
 import classNames from 'classnames';
@@ -39,6 +40,7 @@ import SidebarChannel from '../sidebar_channel';
 
 type Props = {
     category: ChannelCategory;
+    readOnly?: boolean;
     categoryIndex: number;
     channelIds: string[];
 
@@ -132,9 +134,9 @@ export default class SidebarCategory extends React.PureComponent<Props, State> {
                 key={channelId}
                 channelIndex={index}
                 channelId={channelId}
-                isDraggable={!isManaged}
+                isDraggable={!this.props.readOnly && !isManaged}
                 setChannelRef={setChannelRef}
-                isCategoryCollapsed={isManaged ? this.state.isManagedCategoryCollapsed : category.collapsed}
+                isCategoryCollapsed={this.props.readOnly || isManaged ? this.state.isManagedCategoryCollapsed : category.collapsed}
                 isCategoryDragged={draggingState.type === DraggingStateTypes.CATEGORY && draggingState.id === category.id}
                 isAutoSortedCategory={isManaged || category.sorting === CategorySorting.Alphabetical || category.sorting === CategorySorting.Recency}
             />
@@ -263,6 +265,24 @@ export default class SidebarCategory extends React.PureComponent<Props, State> {
     };
 
     render() {
+        if (this.props.readOnly) {
+            return (
+                <div className={classNames('SidebarChannelGroup a11y__section', {isCollapsed: this.state.isManagedCategoryCollapsed})}>
+                    <SidebarCategoryHeader
+                        displayName={localizeMessage({id: 'sidebar_left.channels', defaultMessage: 'Channels'})}
+                        isCollapsed={this.state.isManagedCategoryCollapsed}
+                        isCollapsible={true}
+                        muted={false}
+                        onClick={() => this.setState(({isManagedCategoryCollapsed}) => ({isManagedCategoryCollapsed: !isManagedCategoryCollapsed}))}
+                    />
+                    <div className='SidebarChannelGroup_content'>
+                        <ul className='NavGroupContent'>
+                            {this.props.category.channel_ids.map(this.renderChannel)}
+                        </ul>
+                    </div>
+                </div>
+            );
+        }
         const {
             category,
             categoryIndex,

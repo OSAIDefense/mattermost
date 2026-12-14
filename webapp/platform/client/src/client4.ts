@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 /* eslint-disable max-lines */
 
@@ -204,6 +205,8 @@ export default class Client4 {
     userId = '';
     diagnosticId = '';
     includeCookies = true;
+    readOnly = false;
+    readOnlySignal?: AbortSignal;
     setAuthHeader = true;
     translations = {
         connectionError: 'There appears to be a problem with your internet connection.',
@@ -630,9 +633,11 @@ export default class Client4 {
             headers[HEADER_AUTH] = `${HEADER_BEARER} ${this.token}`;
         }
 
-        const csrfToken = this.csrf || this.getCSRFFromCookie();
-        if (options.method && options.method.toLowerCase() !== 'get' && csrfToken) {
-            headers[HEADER_X_CSRF_TOKEN] = csrfToken;
+        if (options.method && options.method.toLowerCase() !== 'get') {
+            const csrfToken = this.csrf || this.getCSRFFromCookie();
+            if (csrfToken) {
+                headers[HEADER_X_CSRF_TOKEN] = csrfToken;
+            }
         }
 
         if (this.includeCookies) {
@@ -4974,7 +4979,12 @@ export default class Client4 {
     };
 
     private doFetchWithResponse = async <ClientDataResponse>(url: string, options: Options): Promise<ClientResponse<ClientDataResponse>> => {
-        const response = await fetch(url, this.getOptions(options));
+        if (this.readOnly && ((options.method ?? 'get').toLowerCase() !== 'get' || !url.startsWith(this.urlVersion + '/'))) {
+            throw new ClientError(this.getUrl(), {message: 'Read-only mirror request blocked', status_code: 405, url});
+        }
+        const fetchOptions = this.getOptions(options);
+        const signal = this.readOnly ? this.readOnlySignal : undefined;
+        const response = await fetch(url, this.readOnly ? {...fetchOptions, credentials: 'omit', redirect: 'error', signal} : fetchOptions);
         const headers = parseAndMergeNestedHeaders(response.headers);
 
         let data;
@@ -5000,6 +5010,8 @@ export default class Client4 {
                 url,
             }, err);
         }
+
+        signal?.throwIfAborted();
 
         if (headers.has(HEADER_X_VERSION_ID) && !headers.get('Cache-Control')) {
             const serverVersion = headers.get(HEADER_X_VERSION_ID);

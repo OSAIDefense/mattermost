@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 import React, {memo, useCallback, useEffect, useMemo} from 'react';
 import {FormattedMessage} from 'react-intl';
@@ -24,6 +25,8 @@ import FollowButton from 'components/threading/common/follow_button';
 import {THREADING_TIME} from 'components/threading/common/options';
 import Timestamp from 'components/timestamp';
 import Avatars from 'components/widgets/users/avatars';
+
+import {isReadOnlyMirror} from 'utils/read_only_mirror';
 
 import type {GlobalState} from 'types/store';
 
@@ -134,11 +137,12 @@ function ThreadFooter({
                 </Button>
             )}
 
-            <FollowButton
-                isFollowing={isFollowing}
-                className='separated'
-                onClick={handleFollowing}
-            />
+            {!isReadOnlyMirror &&
+                <FollowButton
+                    isFollowing={isFollowing}
+                    className='separated'
+                    onClick={handleFollowing}
+                />}
 
             {Boolean(lastReplyAt) && (
                 <Timestamp

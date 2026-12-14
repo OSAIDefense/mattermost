@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 import {connect} from 'react-redux';
 import {bindActionCreators} from 'redux';
@@ -12,6 +13,7 @@ import {haveICurrentChannelPermission, haveISystemPermission} from 'mattermost-r
 import {getCurrentTeam} from 'mattermost-redux/selectors/entities/teams';
 
 import {clearChannelSelection} from 'actions/views/channel_sidebar';
+import {close as closeLhs} from 'actions/views/lhs';
 import {closeModal, openModal} from 'actions/views/modals';
 import {closeRightHandSide} from 'actions/views/rhs';
 import {getIsLhsOpen} from 'selectors/lhs';
@@ -63,6 +65,7 @@ function mapDispatchToProps(dispatch: Dispatch) {
     return {
         actions: bindActionCreators({
             clearChannelSelection,
+            closeLhs,
             fetchMyCategories,
             openModal,
             closeModal,

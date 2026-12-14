@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 import React from 'react';
 import type {MouseEvent, ReactNode, RefObject} from 'react';
@@ -36,6 +37,7 @@ import {
 import {injectIntl} from 'utils/inject_intl';
 import type {WrappedComponentProps} from 'utils/inject_intl';
 import {canPopout, getPopoutChannelTitle, isChannelPopoutWindow, popoutChannel} from 'utils/popouts/popout_windows';
+import {isReadOnlyMirror} from 'utils/read_only_mirror';
 import {isEmptyObject} from 'utils/utils';
 
 import ChannelHeaderText from './channel_header_text';
@@ -81,6 +83,9 @@ class ChannelHeader extends React.PureComponent<Props> {
     }
 
     componentDidMount() {
+        if (isReadOnlyMirror) {
+            return;
+        }
         this.props.actions.getCustomEmojisInText(this.props.channel ? this.props.channel.header : '');
 
         // Fetch remote names for shared channels on initial mount
@@ -91,6 +96,9 @@ class ChannelHeader extends React.PureComponent<Props> {
     }
 
     componentDidUpdate(prevProps: Props) {
+        if (isReadOnlyMirror) {
+            return;
+        }
         const header = this.props.channel ? this.props.channel.header : '';
         const prevHeader = prevProps.channel ? prevProps.channel.header : '';
         if (header !== prevHeader) {
@@ -179,6 +187,29 @@ class ChannelHeader extends React.PureComponent<Props> {
     };
 
     render() {
+        if (isReadOnlyMirror) {
+            return (
+                <header
+                    id='channel-header'
+                    className='channel-header alt a11y__region'
+                >
+                    <div className='flex-parent'>
+                        <div className='flex-child'>
+                            <div
+                                id='channelHeaderInfo'
+                                className='channel-header__info'
+                            >
+                                <div className='channel-header__title'>
+                                    <h1 className='heading'>{this.props.channel?.display_name}</h1>
+                                </div>
+                            </div>
+                        </div>
+                        <span className='mirror-read-only-label'>{'Unofficial read-only mirror'}</span>
+                    </div>
+                </header>
+            );
+        }
+
         const {
             team,
             currentUser,

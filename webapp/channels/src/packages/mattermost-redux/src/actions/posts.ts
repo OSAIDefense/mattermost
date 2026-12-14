@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 import type {AnyAction} from 'redux';
 import {batchActions} from 'redux-batched-actions';
@@ -1024,7 +1025,7 @@ export async function getMentionsAndStatusesForPosts(postsArrayOrMap: Post[] | P
     // Profiles of users mentioned in the posts
     const usernamesAndGroupsToLoad = getNeededAtMentionedUsernamesAndGroups(state, postsArray);
 
-    if (usernamesAndGroupsToLoad.size > 0) {
+    if (usernamesAndGroupsToLoad.size > 0 && !Client4.readOnly) {
         // We need to load the profiles synchronously to filter them
         // out of the groups to check
         const getProfilesPromise = dispatch(getProfilesByUsernames(Array.from(usernamesAndGroupsToLoad)));

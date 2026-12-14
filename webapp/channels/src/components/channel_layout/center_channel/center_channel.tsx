@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 import classNames from 'classnames';
 import React, {lazy} from 'react';
@@ -40,6 +41,29 @@ const BoardsEmptyState = makeAsyncComponent('BoardsEmptyState', lazy(() => impor
 const PermalinkView = makeAsyncComponent('PermalinkView', lazy(() => import('components/permalink_view')));
 const PlaybookRunner = makeAsyncComponent('PlaybookRunner', lazy(() => import('components/channel_layout/playbook_runner')));
 
+type FrameProps = {
+    lhsOpen: boolean;
+    rhsOpen?: boolean;
+    rhsMenuOpen?: boolean;
+    isMobileView: boolean;
+    children: React.ReactNode;
+};
+
+export function CenterChannelFrame({lhsOpen, rhsOpen, rhsMenuOpen, isMobileView, children}: FrameProps) {
+    return (
+        <div
+            className={classNames('inner-wrap', 'channel__wrap', {
+                'move--right': lhsOpen,
+                'move--left': rhsOpen,
+                'move--left-small': rhsMenuOpen,
+            })}
+        >
+            {isMobileView && <MobileChannelHeader/>}
+            <div className='row main'>{children}</div>
+        </div>
+    );
+}
+
 type Props = PropsFromRedux & OwnProps;
 
 type State = {
@@ -76,66 +100,62 @@ export default class CenterChannel extends React.PureComponent<Props, State> {
         const url = this.props.match.url;
 
         return (
-            <div
+            <CenterChannelFrame
                 key='inner-wrap'
-                className={classNames('inner-wrap', 'channel__wrap', {
-                    'move--right': this.props.lhsOpen,
-                    'move--left': this.props.rhsOpen,
-                    'move--left-small': this.props.rhsMenuOpen,
-                })}
+                lhsOpen={this.props.lhsOpen}
+                rhsOpen={this.props.rhsOpen}
+                rhsMenuOpen={this.props.rhsMenuOpen}
+                isMobileView={isMobileView}
             >
-                {isMobileView && <MobileChannelHeader/>}
-                <div className='row main'>
-                    <Switch>
-                        <Route
-                            path={`${url}/pl/:postid(${ID_PATH_PATTERN})`}
-                            render={(props) => (
-                                <PermalinkView
-                                    {...props}
-                                    returnTo={this.state.returnTo}
-                                />
-                            )}
-                        />
-                        <Route
-                            path={[
-                                `/:team(${TEAM_NAME_PATH_PATTERN})/:path(channels|messages)/:identifier(${IDENTIFIER_PATH_PATTERN})/:postid(${ID_PATH_PATTERN})`,
-                                `/:team(${TEAM_NAME_PATH_PATTERN})/:path(channels)/:identifier(${IDENTIFIER_PATH_PATTERN})/:subpath(.+)`,
-                                `/:team(${TEAM_NAME_PATH_PATTERN})/:path(channels|messages)/:identifier(${IDENTIFIER_PATH_PATTERN})`,
-                            ]}
-                            component={ChannelIdentifierRouter}
-                        />
-                        <Route
-                            path={`/:team(${TEAM_NAME_PATH_PATTERN})/_playbooks/:playbookId(${ID_PATH_PATTERN})/run`}
-                        >
-                            <PlaybookRunner/>
-                        </Route>
-                        {isCollapsedThreadsEnabled ? (
-                            <Route
-                                path={`/:team(${TEAM_NAME_PATH_PATTERN})/threads/:threadIdentifier(${ID_PATH_PATTERN})?`}
-                                component={GlobalThreads}
+                <Switch>
+                    <Route
+                        path={`${url}/pl/:postid(${ID_PATH_PATTERN})`}
+                        render={(props) => (
+                            <PermalinkView
+                                {...props}
+                                returnTo={this.state.returnTo}
                             />
-                        ) : null}
+                        )}
+                    />
+                    <Route
+                        path={[
+                            `/:team(${TEAM_NAME_PATH_PATTERN})/:path(channels|messages)/:identifier(${IDENTIFIER_PATH_PATTERN})/:postid(${ID_PATH_PATTERN})`,
+                            `/:team(${TEAM_NAME_PATH_PATTERN})/:path(channels)/:identifier(${IDENTIFIER_PATH_PATTERN})/:subpath(.+)`,
+                            `/:team(${TEAM_NAME_PATH_PATTERN})/:path(channels|messages)/:identifier(${IDENTIFIER_PATH_PATTERN})`,
+                        ]}
+                        component={ChannelIdentifierRouter}
+                    />
+                    <Route
+                        path={`/:team(${TEAM_NAME_PATH_PATTERN})/_playbooks/:playbookId(${ID_PATH_PATTERN})/run`}
+                    >
+                        <PlaybookRunner/>
+                    </Route>
+                    {isCollapsedThreadsEnabled ? (
                         <Route
-                            path={`/:team(${TEAM_NAME_PATH_PATTERN})/boards`}
-                            component={BoardsEmptyState}
+                            path={`/:team(${TEAM_NAME_PATH_PATTERN})/threads/:threadIdentifier(${ID_PATH_PATTERN})?`}
+                            component={GlobalThreads}
                         />
-                        <Route
-                            path={`/:team(${TEAM_NAME_PATH_PATTERN})/recaps`}
-                            component={Recaps}
-                        />
-                        <Route
-                            path={`/:team(${TEAM_NAME_PATH_PATTERN})/drafts`}
-                            component={Drafts}
-                        />
-                        <Route
-                            path={`/:team(${TEAM_NAME_PATH_PATTERN})/${SCHEDULED_POST_URL_SUFFIX}`}
-                            component={Drafts}
-                        />
+                    ) : null}
+                    <Route
+                        path={`/:team(${TEAM_NAME_PATH_PATTERN})/boards`}
+                        component={BoardsEmptyState}
+                    />
+                    <Route
+                        path={`/:team(${TEAM_NAME_PATH_PATTERN})/recaps`}
+                        component={Recaps}
+                    />
+                    <Route
+                        path={`/:team(${TEAM_NAME_PATH_PATTERN})/drafts`}
+                        component={Drafts}
+                    />
+                    <Route
+                        path={`/:team(${TEAM_NAME_PATH_PATTERN})/${SCHEDULED_POST_URL_SUFFIX}`}
+                        component={Drafts}
+                    />
 
-                        <Redirect to={lastChannelPath}/>
-                    </Switch>
-                </div>
-            </div>
+                    <Redirect to={lastChannelPath}/>
+                </Switch>
+            </CenterChannelFrame>
         );
     }
 }

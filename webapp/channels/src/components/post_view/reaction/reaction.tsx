@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 import React from 'react';
 
@@ -8,6 +9,7 @@ import type {Reaction as ReactionType} from '@mattermost/types/reactions';
 
 import {injectIntl} from 'utils/inject_intl';
 import type {WrappedComponentProps} from 'utils/inject_intl';
+import {isReadOnlyMirror} from 'utils/read_only_mirror';
 
 import ReactionTooltip from './reaction_tooltip';
 
@@ -304,6 +306,28 @@ export class Reaction extends React.PureComponent<Props, State> {
                 aria-hidden={true}
             />
         );
+
+        if (isReadOnlyMirror) {
+            return (
+                <ReactionTooltip
+                    canAddReactions={false}
+                    canRemoveReactions={false}
+                    currentUserReacted={false}
+                    emojiName={emojiName}
+                    reactions={reactions}
+                    onShow={this.loadMissingProfiles}
+                >
+                    <span
+                        id={`postReaction-${this.props.post.id}-${this.props.emojiName}`}
+                        className='Reaction Reaction--read-only'
+                        aria-label={ariaLabelEmoji}
+                    >
+                        {emojiIcon}
+                        <span className='Reaction__count'>{display}</span>
+                    </span>
+                </ReactionTooltip>
+            );
+        }
 
         return (
             <ReactionTooltip
