@@ -13,6 +13,34 @@ const UNAVAILABLE = /This (channel or )?message is unavailable\./;
 const link = (name) => `#sidebarItem_${name}`;
 const C = (key) => S.world.channels[key];
 
+// Join the Discussion: a fixed public Rocky destination. Tests only ever reach it through page.route.
+const JOIN = '#mirror-join-discussion';
+const ROCKY = 'https://chat.rockylinux.org';
+const noJoin = async (page) => (await count(page, JOIN)) === 0;
+
+// Exactly one Join link, on screen, uncovered, below the timeline where the composer sits, as a plain
+// same-tab link to ROCKY + path that sends no referrer.
+async function expectJoin(page, path) {
+    const want = `${ROCKY}${path}`;
+    await until(`one Join link to ${path}`, async () => (await count(page, JOIN)) === 1 &&
+        (await page.locator(JOIN).getAttribute('href')) === want);
+    const j = await page.locator(JOIN).evaluate((e) => {
+        const r = e.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.x + (r.width / 2), r.y + (r.height / 2));
+        // In flow: no rendered post lies under the link.
+        const overPost = [...document.querySelectorAll('.post')].some((p) => {
+            const q = p.getBoundingClientRect();
+            return q.height > 0 && q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top;
+        });
+        return {rel: e.rel, policy: e.referrerPolicy, target: e.target, ping: e.getAttribute('ping'), download: e.hasAttribute('download'),
+            primary: e.classList.contains('btn') && e.classList.contains('btn-primary'), text: e.innerText.trim(),
+            onScreen: r.width > 0 && r.height > 0 && r.left >= 0 && r.right <= window.innerWidth && r.top >= 0 && r.bottom <= window.innerHeight,
+            uncovered: e.contains(hit), overPost, overflow: document.scrollingElement.scrollWidth > window.innerWidth};
+    });
+    assert.deepEqual(j, {rel: 'noreferrer', policy: 'no-referrer', target: '', ping: null, download: false, primary: true,
+        text: 'Join the Discussion', onScreen: true, uncovered: true, overPost: false, overflow: false}, `Join link to ${path}`);
+}
+
 const selected = async (page, name) => {
     const l = page.locator(link(name));
     return (await l.getAttribute('aria-current', {timeout: 1000}).catch(() => null)) === 'page' ||
@@ -25,7 +53,16 @@ const onChannel = (name, postName) => async (page) => {
 };
 
 async function openOn(name, postName, opts = {}) {
-    const m = await openMirror({url: `/osai/channels/${name}`, ready: onChannel(name, postName), ...opts});
+    const rocky = []; // requests to Rocky's public site, answered here so none leaves the machine
+    const m = await openMirror({url: `/osai/channels/${name}`, ready: onChannel(name, postName), ...opts, setup: async (page) => {
+        await page.route(`${ROCKY}/**`, (route) => {
+            const r = route.request();
+            rocky.push({t: Date.now(), method: r.method(), url: r.url(), referer: r.headers().referer ?? null});
+            return route.fulfill({status: 200, contentType: 'text/html', body: '<title>Rocky stand-in</title>'});
+        });
+        await opts.setup?.(page);
+    }});
+    m.rocky = rocky;
     m.page.setDefaultTimeout(5000);
     m.writes = [];
     m.page.on('request', (r) => !['GET', 'HEAD'].includes(r.method()) && m.writes.push(`${r.method()} ${r.url()}`));
@@ -133,6 +170,7 @@ describe('read-only mirror: General and Web', {skip: !ENABLED && 'set MIRROR_IT=
                 UNAVAILABLE.test(await pg.locator('body').innerText({timeout: 500})), 10000)});
             const back = v.page.getByRole('link', {name: /Back to General/});
             assert.match(await back.getAttribute('href'), /\/osai\/channels\/town-square$/);
+            assert.ok(await noJoin(v.page), `no Join link at ${url}`);
         }
         const asked = (await upstreamLog(mark)).filter((r) => [unseenWeb, ID('offtopic1'), C('off-topic'), C('private-x'), C('help-desk'),
             'zzleak'].some((x) => (r.path + JSON.stringify(r.query)).includes(x)));
@@ -186,6 +224,44 @@ describe('read-only mirror: General and Web', {skip: !ENABLED && 'set MIRROR_IT=
         await until('Web highlighted', () => selected(page, 'web'));
         const pl = await openMirror({url: `/osai/pl/${ID('web68')}`, ready: (pg) => pg.locator(`#postMessageText_${ID('web68')}`).waitFor({timeout: 15000})});
         await until('permalink highlights Web', () => selected(pl.page, 'web'));
+    });
+
+    test('Join the Discussion: one same-tab link to the matching Rocky channel, thread or post; none while unresolved', async () => {
+        // Unresolved: while the bootstrap is held there is no link.
+        let release;
+        const gate = new Promise((r) => {
+            release = r;
+        });
+        const v = await openOn('town-square', 'root63', {setup: (pg) => pg.route('**/api/v4/mirror/bootstrap', async (route) => {
+            await gate;
+            await route.continue();
+        }), ready: async (pg) => {
+            await sleep(1000);
+            assert.ok(await noJoin(pg), 'no Join link before the bootstrap resolves');
+            release();
+            await onChannel('town-square', 'root63')(pg);
+        }});
+        const {page} = v;
+        await expectJoin(page, '/osai/channels/town-square');
+        assert.ok(!(await page.evaluate((h) => [...document.querySelectorAll('link, script')].some((e) =>
+            `${e.href || ''}${e.src || ''}${e.textContent}`.includes(h)), new URL(ROCKY).host)), 'no prefetch, preconnect or speculation for Rocky');
+        await openThread(page, 'threadT');
+        await expectJoin(page, `/osai/pl/${ID('threadT')}`);
+        assert.equal(await count(page, `.read-only-mirror__thread ${JOIN}`), 1, 'the open thread footer holds the link');
+        await switchTo(page, 'web', 'web69');
+        await expectJoin(page, '/osai/channels/web');
+        await page.goto(page.url().replace(/\/osai\/.*$/, `/osai/pl/${ID('web68')}`));
+        await page.locator(`#postMessageText_${ID('web68')}`).waitFor({timeout: 15000});
+        await expectJoin(page, `/osai/pl/${ID('web68')}`);
+
+        // A real click: one plain GET of exactly that URL in the same tab, with no Referer; nothing reached Rocky before.
+        assert.deepEqual(v.rocky, [], 'nothing sent to Rocky before the click');
+        await page.locator(JOIN).click();
+        const want = `${ROCKY}/osai/pl/${ID('web68')}`;
+        await until('same tab on Rocky', () => page.url() === want);
+        assert.deepEqual(v.rocky.map((r) => [r.method, r.url, r.referer]), [['GET', want, null]]);
+        assert.equal(v.context.pages().length, 1, 'no new tab');
+        assert.deepEqual(v.writes, [], 'no write request');
     });
 
     test('sidebar offers no actions; modified clicks write nothing; ctrl-click opens a tab', async () => {
@@ -319,6 +395,7 @@ describe('read-only mirror: General and Web', {skip: !ENABLED && 'set MIRROR_IT=
             });
             await replyButton(page, ID(root)).tap();
             await until(`${name} thread open`, async () => (await count(page, '[id^="rhsPostMessageText_"]')) > 0);
+            await expectJoin(page, `/osai/pl/${ID(root)}`);
             await shot(page, `nav-phone-370-thread-${name}`);
             await page.locator('#rhsCloseButton').tap();
             await until(`${name} thread closed`, async () => !(await onScreen(page, '#rhsContainer')));
@@ -341,6 +418,10 @@ describe('read-only mirror: General and Web', {skip: !ENABLED && 'set MIRROR_IT=
         await until('unavailable notice', async () => UNAVAILABLE.test(await page.locator('body').innerText({timeout: 500})), 10000);
         await page.getByRole('link', {name: /Back to General/}).tap();
         await onChannel('town-square', 'root63')(page);
+        await expectJoin(page, '/osai/channels/town-square');
+        await page.setViewportSize({width: 320, height: 568}); // the smallest supported phone
+        await expectJoin(page, '/osai/channels/town-square');
+        await shot(page, 'nav-phone-320-join');
     });
 
     test('socket loss, and a hello with no channel list, stay hidden until a fresh reconnect restores Web', async () => {
@@ -362,7 +443,7 @@ describe('read-only mirror: General and Web', {skip: !ENABLED && 'set MIRROR_IT=
         }});
         const {page} = v;
         const hidden = async () => !(await page.locator(SIDEBAR).isVisible()) &&
-            !(await page.locator(`#postMessageText_${ID('web69')}`).isVisible()) &&
+            !(await page.locator(`#postMessageText_${ID('web69')}`).isVisible()) && await noJoin(page) &&
             /Connecting to the General mirror/.test(await page.locator('body').innerText({timeout: 500}));
         sock.swallow = 1;
         const before = sock.opened;
@@ -382,6 +463,7 @@ describe('read-only mirror: General and Web', {skip: !ENABLED && 'set MIRROR_IT=
             (await msgText(page, missed.id)).includes('web while disconnected'), 15000);
         assert.ok(page.url().endsWith('/osai/channels/web') && await selected(page, 'web'));
         assert.equal(await count(page, `${SIDEBAR} [id^="sidebarItem_"]`), 2, 'fresh list has General and Web');
+        await expectJoin(page, '/osai/channels/web');
     });
 
     // Opt-in: needs a previous single-channel gateway binary supplied by the caller.
@@ -526,6 +608,7 @@ describe('read-only mirror: General and Web', {skip: !ENABLED && 'set MIRROR_IT=
             await until('Web gone for the viewer on it', async () => (await webGone(onWeb.page)) &&
                 UNAVAILABLE.test(await onWeb.page.locator('body').innerText({timeout: 500})), (REVALIDATE_S + 3) * 1000);
             await until('Web gone from the General viewer\'s sidebar', () => webGone(onGeneral.page));
+            assert.ok(await noJoin(onWeb.page), 'no Join link on revoked Web');
             assert.ok(!(await onWeb.page.evaluate(() => document.documentElement.innerHTML + JSON.stringify(localStorage) +
                 JSON.stringify(sessionStorage))).includes('Web message'), 'no Web content left in the page or storage');
             assert.equal(await count(onWeb.page, preview), 0, 'no Web file preview left open');

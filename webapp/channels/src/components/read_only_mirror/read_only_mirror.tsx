@@ -8,6 +8,7 @@ import {Link, Redirect, matchPath, useLocation} from 'react-router-dom';
 
 import type {Channel} from '@mattermost/types/channels';
 import type {ClientConfig, ClientLicense} from '@mattermost/types/config';
+import type {Post} from '@mattermost/types/posts';
 import type {Team} from '@mattermost/types/teams';
 
 import {GeneralTypes, TeamTypes, UserTypes} from 'mattermost-redux/action_types';
@@ -38,6 +39,8 @@ import {ID_PATH_PATTERN} from 'utils/path';
 import './read_only_mirror.scss';
 
 const channelPath = '/osai/channels/town-square';
+const discussionOrigin = 'https://chat.rockylinux.org';
+const discussionPostId = new RegExp(`^${ID_PATH_PATTERN}$`);
 const viewerId = 'mirror-local-viewer';
 
 type Bootstrap = {
@@ -100,6 +103,27 @@ async function bootstrap(signal: AbortSignal) {
     const selected = channelForPath(publicChannels, pathname)?.id || ((pathname === '/' || permalink) ? channel.id : '');
     store.dispatch(selectChannel(selected));
     return {publicChannels, anchorId: channel.id, liveCatalog};
+}
+
+function isLiveDiscussionPost(post: Post | undefined, channelId: string): post is Post {
+    return Boolean(post && post.channel_id === channelId && post.delete_at === 0 &&
+        post.state !== 'DELETED' && discussionPostId.test(post.id));
+}
+
+function JoinDiscussion({href}: {href: string}) {
+    return (
+        <footer className='read-only-mirror__discussion'>
+            <a
+                id='mirror-join-discussion'
+                className='btn btn-primary'
+                href={href}
+                rel='noreferrer'
+                referrerPolicy='no-referrer'
+            >
+                {'Join the Discussion'}
+            </a>
+        </footer>
+    );
 }
 
 function Timeline({channelId, channels, postId}: {channelId: string; channels: Channel[]; postId?: string}) {
@@ -165,6 +189,27 @@ export default function ReadOnlyMirror() {
     const requested = channelForPath(channels, pathname);
     const activeRoute = Boolean(permalinkId || (requested && requested.id === channel?.id));
     const showThread = Boolean(displayChannel && activeRoute && postsLoaded && selectedPostId);
+    const permalinkPost = useSelector((state: ReturnType<typeof store.getState>) =>
+        (permalinkId ? state.entities.posts.posts[permalinkId] : undefined));
+    const threadRoot = useSelector((state: ReturnType<typeof store.getState>) =>
+        (selectedPostId ? state.entities.posts.posts[selectedPostId] : undefined));
+    let discussionHref: string | undefined;
+    if (connected && activeRoute && postsLoaded && displayChannel && !(isMobileView && drawerOpen)) {
+        const {id, name} = displayChannel;
+        const livePermalink = isLiveDiscussionPost(permalinkPost, id) ? permalinkPost : undefined;
+        const liveRoot = isLiveDiscussionPost(threadRoot, id) && !threadRoot.root_id ? threadRoot : undefined;
+
+        if (name === 'town-square' || name === 'web') {
+            if (showThread && liveRoot && (!permalinkId || livePermalink)) {
+                const postId = livePermalink?.root_id === liveRoot.id ? livePermalink.id : liveRoot.id;
+                discussionHref = `${discussionOrigin}/osai/pl/${postId}`;
+            } else if (!showThread && livePermalink) {
+                discussionHref = `${discussionOrigin}/osai/pl/${livePermalink.id}`;
+            } else if (!showThread && !permalinkId) {
+                discussionHref = `${discussionOrigin}/osai/channels/${name}`;
+            }
+        }
+    }
 
     useLayoutEffect(() => {
         if (requested) {
@@ -249,6 +294,7 @@ export default function ReadOnlyMirror() {
                                                 postId={permalinkId}
                                             />
                                         ) : <p role='status'>{'Loading channel…'}</p>)}
+                                        {!showThread && discussionHref && <JoinDiscussion href={discussionHref}/>}
                                     </main>
                                     {showThread &&
                                         <aside
@@ -257,6 +303,7 @@ export default function ReadOnlyMirror() {
                                         >
                                             <div className='post-right__container'>
                                                 <RhsThread/>
+                                                {discussionHref && <JoinDiscussion href={discussionHref}/>}
                                             </div>
                                         </aside>
                                     }

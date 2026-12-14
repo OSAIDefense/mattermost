@@ -55,6 +55,13 @@ body.read-only-mirror-page.app__body #root {
         }
     }
 
+    &__discussion {
+        flex: 0 0 auto;
+        padding: 8px 16px;
+        border-top: var(--border-default);
+        background: var(--center-channel-bg);
+    }
+
     .post-list__timestamp {
         transform: none;
         transition: opacity 0.6s ease;
