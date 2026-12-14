@@ -497,6 +497,9 @@ func sanitizeClientConfig(up map[string]string) map[string]string {
 			out[k] = v
 		}
 	}
+	if v := up["EnableMobileFileDownload"]; v == "true" || v == "false" {
+		out["EnableMobileFileDownload"] = v
+	}
 	for k, v := range forcedConfig {
 		out[k] = v
 	}

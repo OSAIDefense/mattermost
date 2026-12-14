@@ -465,6 +465,7 @@ function clientConfig() {
         EnableSignUpWithEmail: 'true', EnableSignInWithEmail: 'true', ShowEmailAddress: 'true',
         SupportEmail: 'CANARY_config_supportemail@example.invalid', DiagnosticId: 'CANARY_config_diagnosticid',
         WebsocketURL: `ws://127.0.0.1:${ports.ws}`, WebsocketPort: String(ports.ws), WebsocketSecurePort: '443',
+        EnableMobileFileDownload: 'true',
         ...(S.abac === null ? {} : {EnableAttributeBasedAccessControl: S.abac})};
 }
 

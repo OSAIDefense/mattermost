@@ -824,3 +824,27 @@ func TestWebsocketFiltersAndFailsClosed(t *testing.T) {
 		}
 	}
 }
+
+func TestSanitizeMobileFileDownload(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		up   map[string]string
+		want string
+	}{
+		{name: "true", up: map[string]string{"EnableMobileFileDownload": "true"}, want: "true"},
+		{name: "false", up: map[string]string{"EnableMobileFileDownload": "false"}, want: "false"},
+		{name: "absent", up: map[string]string{}},
+		{name: "invalid", up: map[string]string{"EnableMobileFileDownload": "True"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.up["EnableMobileFileUpload"] = "true"
+			cfg := sanitizeClientConfig(tc.up)
+			if got, ok := cfg["EnableMobileFileDownload"]; got != tc.want || ok != (tc.want != "") {
+				t.Errorf("EnableMobileFileDownload = %q, present %t; want %q", got, ok, tc.want)
+			}
+			if _, ok := cfg["EnableMobileFileUpload"]; ok {
+				t.Error("EnableMobileFileUpload was exposed")
+			}
+		})
+	}
+}
