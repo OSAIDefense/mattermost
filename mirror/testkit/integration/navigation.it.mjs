@@ -27,8 +27,12 @@ async function expectJoin(page, path) {
     const j = await page.locator(JOIN).evaluate((e) => {
         const r = e.getBoundingClientRect();
         const hit = document.elementFromPoint(r.x + (r.width / 2), r.y + (r.height / 2));
-        // In flow: no rendered post lies under the link.
+        // A full-screen thread covers the channel timeline behind it.
+        const view = e.closest('.read-only-mirror__thread');
         const overPost = [...document.querySelectorAll('.post')].some((p) => {
+            if (p.closest('.read-only-mirror__thread') !== view) {
+                return false;
+            }
             const q = p.getBoundingClientRect();
             return q.height > 0 && q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top;
         });
