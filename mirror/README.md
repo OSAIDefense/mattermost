@@ -6,7 +6,7 @@ history, open threads and attachments, and follow live updates without signing
 in. The gateway holds the upstream reader's session, verifies the pinned
 channels, and serves a limited read-only API and WebSocket to visitors.
 
-**Join the Discussion** opens the current channel or visible post on Rocky
+**Join the Conversation** opens the current channel or visible post on Rocky
 Linux Mattermost in the same tab. Rocky handles sign-in after navigation.
 The mirror omits the link when it cannot verify the current channel or post.
 

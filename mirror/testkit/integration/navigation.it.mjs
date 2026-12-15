@@ -13,7 +13,7 @@ const UNAVAILABLE = /This (channel or )?message is unavailable\./;
 const link = (name) => `#sidebarItem_${name}`;
 const C = (key) => S.world.channels[key];
 
-// Join the Discussion: a fixed public Rocky destination. Tests only ever reach it through page.route.
+// Join the Conversation: a fixed public Rocky destination. Tests only ever reach it through page.route.
 const JOIN = '#mirror-join-discussion';
 const ROCKY = 'https://chat.rockylinux.org';
 const noJoin = async (page) => (await count(page, JOIN)) === 0;
@@ -42,7 +42,7 @@ async function expectJoin(page, path) {
             uncovered: e.contains(hit), overPost, overflow: document.scrollingElement.scrollWidth > window.innerWidth};
     });
     assert.deepEqual(j, {rel: 'noreferrer', policy: 'no-referrer', target: '', ping: null, download: false, primary: true,
-        text: 'Join the Discussion', onScreen: true, uncovered: true, overPost: false, overflow: false}, `Join link to ${path}`);
+        text: 'Join the Conversation', onScreen: true, uncovered: true, overPost: false, overflow: false}, `Join link to ${path}`);
 }
 
 const selected = async (page, name) => {
@@ -230,7 +230,7 @@ describe('read-only mirror: General and Web', {skip: !ENABLED && 'set MIRROR_IT=
         await until('permalink highlights Web', () => selected(pl.page, 'web'));
     });
 
-    test('Join the Discussion: one same-tab link to the matching Rocky channel, thread or post; none while unresolved', async () => {
+    test('Join the Conversation: one same-tab link to the matching Rocky channel, thread or post; none while unresolved', async () => {
         // Unresolved: while the bootstrap is held there is no link.
         let release;
         const gate = new Promise((r) => {

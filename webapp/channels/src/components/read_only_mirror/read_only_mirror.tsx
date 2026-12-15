@@ -120,7 +120,7 @@ function JoinDiscussion({href}: {href: string}) {
                 rel='noreferrer'
                 referrerPolicy='no-referrer'
             >
-                {'Join the Discussion'}
+                {'Join the Conversation'}
             </a>
         </footer>
     );
