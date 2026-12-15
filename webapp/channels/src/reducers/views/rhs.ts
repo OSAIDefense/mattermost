@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified to preserve a mirror thread selection during cache eviction.
 
 import {combineReducers} from 'redux';
 
@@ -25,7 +26,7 @@ function selectedPostId(state = '', action: MMAction) {
     case ActionTypes.SELECT_POST_CARD:
         return '';
     case PostTypes.POST_REMOVED:
-        if (action.data && action.data.id === state) {
+        if (!action.preserveRhsSelection && action.data && action.data.id === state) {
             return '';
         }
         return state;

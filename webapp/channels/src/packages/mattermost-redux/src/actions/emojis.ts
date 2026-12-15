@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 import type {AnyAction} from 'redux';
 import {batchActions} from 'redux-batched-actions';
@@ -90,9 +91,9 @@ export function getCustomEmojisByName(names: string[]): ActionFuncAsync {
 
         let results;
         try {
-            results = await Promise.all(batches.map((batch) => {
-                return Client4.getCustomEmojisByNames(batch);
-            }));
+            results = Client4.readOnly ?
+                [(await Promise.allSettled(neededNames.map(Client4.getCustomEmojiByName))).flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []))] :
+                await Promise.all(batches.map(Client4.getCustomEmojisByNames));
         } catch (error) {
             forceLogoutIfNecessary(error, dispatch, getState);
             dispatch(logError(error));

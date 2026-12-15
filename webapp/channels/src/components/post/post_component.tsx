@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 import classNames from 'classnames';
 import React, {useCallback, useEffect, useRef, useState, useMemo} from 'react';
@@ -54,6 +55,7 @@ import type {A11yFocusEventDetail} from 'utils/constants';
 import {isKeyPressed} from 'utils/keyboard';
 import {isChannelPopoutWindow, isPopoutWindow} from 'utils/popouts/popout_windows';
 import * as PostUtils from 'utils/post_utils';
+import {isReadOnlyMirror} from 'utils/read_only_mirror';
 import {makeIsEligibleForClick} from 'utils/utils';
 
 import type {ModalData} from 'types/actions';
@@ -417,7 +419,7 @@ function PostComponent(props: Props) {
 
         if (
             !e.altKey &&
-            props.clickToReply &&
+            (props.clickToReply || isReadOnlyMirror) &&
             (fromAutoResponder || !isSystemMessage) &&
             isEligibleForClick(e) &&
             props.location === Locations.CENTER &&
@@ -426,7 +428,7 @@ function PostComponent(props: Props) {
             props.actions.selectPost(post);
         }
 
-        if (e.altKey) {
+        if (e.altKey && !isReadOnlyMirror) {
             props.actions.markPostAsUnread(post, props.location);
         }
     }, [
@@ -900,7 +902,7 @@ function PostComponent(props: Props) {
                                 }
                                 {visibleMessage}
                             </div>
-                            {!isModal && !props.isPostBeingEdited &&
+                            {!isReadOnlyMirror && !isModal && !props.isPostBeingEdited &&
                             <PostOptions
                                 {...props}
                                 teamId={teamId}

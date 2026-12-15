@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 import React from 'react';
 import {FormattedMessage} from 'react-intl';
@@ -30,6 +31,7 @@ import {RHSStates} from 'utils/constants';
 import {injectIntl} from 'utils/inject_intl';
 import type {WrappedComponentProps} from 'utils/inject_intl';
 import {popoutThread} from 'utils/popouts/popout_windows';
+import {isReadOnlyMirror} from 'utils/read_only_mirror';
 
 import type {RhsState} from 'types/store/rhs';
 
@@ -212,14 +214,16 @@ class RhsHeaderPost extends React.PureComponent<Props> {
                             {channelName}
                         </button>
                     }
-                    <ChannelAttributeLabels
-                        channelId={this.props.channel.id}
-                        surface={[ChannelLabelSurface.INFO, ChannelLabelSurface.HEADER]}
-                        allowEmptyVisible={true}
-                    />
+                    {!isReadOnlyMirror && (
+                        <ChannelAttributeLabels
+                            channelId={this.props.channel.id}
+                            surface={[ChannelLabelSurface.INFO, ChannelLabelSurface.HEADER]}
+                            allowEmptyVisible={true}
+                        />
+                    )}
                 </div>
                 <div className='controls'>
-                    {this.props.isCollapsedThreadsEnabled ? (
+                    {this.props.isCollapsedThreadsEnabled && !isReadOnlyMirror ? (
                         <FollowButton
                             className='sidebar--right__follow__thread'
                             isFollowing={isFollowingThread}
@@ -227,7 +231,7 @@ class RhsHeaderPost extends React.PureComponent<Props> {
                             onClick={this.handleFollowChange}
                         />
                     ) : null}
-                    <PopoutButton onClick={this.popout}/>
+                    {!isReadOnlyMirror && <PopoutButton onClick={this.popout}/>}
                     <WithTooltip
                         title={rhsHeaderTooltipContent}
                     >

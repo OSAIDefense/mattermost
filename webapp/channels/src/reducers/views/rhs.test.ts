@@ -1,9 +1,10 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 import type {AnyAction} from 'redux';
 
-import {SearchTypes, UserTypes} from 'mattermost-redux/action_types';
+import {PostTypes, SearchTypes, UserTypes} from 'mattermost-redux/action_types';
 
 import rhsReducer from 'reducers/views/rhs';
 
@@ -50,6 +51,14 @@ describe('Reducers.RHS', () => {
         );
 
         expect(nextState).toEqual(initialState);
+    });
+
+    test('preserves the selected thread during mirror cache eviction only', () => {
+        const state = {...initialState, selectedPostId: 'root'};
+        const remove = {type: PostTypes.POST_REMOVED, data: {id: 'root'}};
+
+        expect(rhsReducer(state, {...remove, preserveRhsSelection: true}).selectedPostId).toBe('root');
+        expect(rhsReducer(state, remove).selectedPostId).toBe('');
     });
 
     test('should match RHS state to pin', () => {

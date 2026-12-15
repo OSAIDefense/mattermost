@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 import {DragDropContext, Droppable} from '@hello-pangea/dnd';
 import type {DropResult, DragStart, BeforeCapture} from '@hello-pangea/dnd';
@@ -10,7 +11,7 @@ import {FormattedMessage} from 'react-intl';
 import {SpringSystem} from 'rebound';
 import type {Spring} from 'rebound';
 
-import type {ChannelCategory} from '@mattermost/types/channel_categories';
+import {CategorySorting, type ChannelCategory} from '@mattermost/types/channel_categories';
 import type {Channel} from '@mattermost/types/channels';
 import type {Team} from '@mattermost/types/teams';
 
@@ -44,6 +45,7 @@ const UnreadChannels = makeAsyncComponent('UnreadChannels', lazy(() => import('.
 
 type Props = WrappedComponentProps & {
     currentTeam?: Team;
+    mirrorChannels?: Channel[];
     currentUserId: string;
     currentChannelId: string;
     categories: ChannelCategory[];
@@ -125,6 +127,9 @@ export class SidebarList extends React.PureComponent<Props, State> {
     }
 
     componentDidMount() {
+        if (this.props.mirrorChannels) {
+            return;
+        }
         document.addEventListener('keydown', this.navigateChannelShortcut);
         document.addEventListener('keydown', this.navigateUnreadChannelShortcut);
         if (this.props.markAllAsReadShortcutEnabled) {
@@ -141,7 +146,7 @@ export class SidebarList extends React.PureComponent<Props, State> {
     }
 
     componentDidUpdate(prevProps: Props) {
-        if (!this.props.currentChannelId || !prevProps.currentChannelId) {
+        if (this.props.mirrorChannels || !this.props.currentChannelId || !prevProps.currentChannelId) {
             return;
         }
 
@@ -499,7 +504,42 @@ export class SidebarList extends React.PureComponent<Props, State> {
     };
 
     render() {
-        const {categories} = this.props;
+        const {categories, currentTeam, currentUserId, mirrorChannels} = this.props;
+        if (mirrorChannels) {
+            if (!currentTeam) {
+                return null;
+            }
+
+            const category: ChannelCategory = {
+                id: 'mirror-channels',
+                team_id: currentTeam.id,
+                user_id: currentUserId,
+                type: CategoryTypes.CHANNELS,
+                display_name: '',
+                sorting: CategorySorting.Default,
+                channel_ids: mirrorChannels.map(({id}) => id),
+                muted: false,
+                collapsed: false,
+            };
+            return (
+                <nav
+                    id='mirror-channel-sidebar'
+                    aria-label='Channels'
+                    className='SidebarNavContainer a11y__region'
+                >
+                    <Scrollbars>
+                        <SidebarCategory
+                            category={category}
+                            categoryIndex={0}
+                            setChannelRef={this.setChannelRef}
+                            handleOpenMoreDirectChannelsModal={this.props.handleOpenMoreDirectChannelsModal}
+                            isNewCategory={false}
+                            readOnly={true}
+                        />
+                    </Scrollbars>
+                </nav>
+            );
+        }
 
         let channelList: React.ReactNode;
         if (this.props.isUnreadFilterEnabled) {

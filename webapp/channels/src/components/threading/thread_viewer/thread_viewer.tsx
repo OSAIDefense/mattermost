@@ -1,9 +1,11 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 import classNames from 'classnames';
 import React from 'react';
 import type {HTMLAttributes, JSX} from 'react';
+import {FormattedMessage} from 'react-intl';
 
 import type {Channel} from '@mattermost/types/channels';
 import type {Post} from '@mattermost/types/posts';
@@ -18,6 +20,7 @@ import {DropOverlayIdThreads} from 'components/file_upload_overlay/file_upload_o
 import LoadingScreen from 'components/loading_screen';
 
 import WebSocketClient from 'client/web_websocket_client';
+import {isReadOnlyMirror} from 'utils/read_only_mirror';
 
 import type {FakePost} from 'types/store/rhs';
 
@@ -71,6 +74,7 @@ export type Props = Attrs & {
 
 type State = {
     isLoading: boolean;
+    loadedThreadId?: string;
 };
 
 export default class ThreadViewer extends React.PureComponent<Props, State> {
@@ -156,7 +160,7 @@ export default class ThreadViewer extends React.PureComponent<Props, State> {
     }
 
     markThreadRead() {
-        if (this.props.userThread) {
+        if (this.props.userThread && !isReadOnlyMirror) {
             // update last viewed at for thread before marking as read.
             this.props.actions.updateThreadLastOpened(
                 this.props.userThread.id,
@@ -183,7 +187,8 @@ export default class ThreadViewer extends React.PureComponent<Props, State> {
     // scrolls to either bottom or new messages line
     private onInit = async (reconnected = false): Promise<void> => {
         this.setState({isLoading: !reconnected});
-        const res = await this.props.actions.getPostThread(this.props.selected?.id || this.props.rootPostId, !reconnected, this.props.lastUpdateAt);
+        const rootId = this.props.selected?.id || this.props.rootPostId;
+        const res = await this.props.actions.getPostThread(rootId, !reconnected, this.props.lastUpdateAt);
 
         if (this.props.selected && res.data) {
             const {order, posts} = res.data;
@@ -214,7 +219,7 @@ export default class ThreadViewer extends React.PureComponent<Props, State> {
         if (this.props.channel) {
             WebSocketClient.updateActiveThread(this.props.isThreadView, this.props.channel?.id);
         }
-        this.setState({isLoading: false});
+        this.setState({isLoading: false, loadedThreadId: res.data ? rootId : undefined});
     };
 
     private handleCardClick = (post: Post) => {
@@ -247,13 +252,26 @@ export default class ThreadViewer extends React.PureComponent<Props, State> {
         return (
             <>
                 <div className={classNames('ThreadViewer', this.props.className)}>
-                    <ChannelBanner channelId={this.props.channel?.id || ''}/>
+                    {!isReadOnlyMirror && <ChannelBanner channelId={this.props.channel?.id || ''}/>}
+                    {isReadOnlyMirror && !this.state.isLoading && this.state.loadedThreadId === this.props.selected.id &&
+                        this.getReplyCount() > 0 && this.props.postIds.length <= 1 &&
+                        <p
+                            role='status'
+                            className='px-4 pt-3 mb-0 flex-grow-0'
+                        >
+                            <FormattedMessage
+                                id='mirror.noRepliesAvailable'
+                                defaultMessage='No replies available'
+                            />
+                        </p>}
                     <div className='post-right-comments-container'>
                         <>
-                            <FileUploadOverlay
-                                overlayType='right'
-                                id={DropOverlayIdThreads}
-                            />
+                            {!isReadOnlyMirror && (
+                                <FileUploadOverlay
+                                    overlayType='right'
+                                    id={DropOverlayIdThreads}
+                                />
+                            )}
                             {this.props.selected && (
                                 <DeferredThreadViewerVirt
                                     inputPlaceholder={this.props.inputPlaceholder}

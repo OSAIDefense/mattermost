@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 import type {AnyAction} from 'redux';
 import {batchActions} from 'redux-batched-actions';
@@ -31,6 +32,7 @@ import {isThreadOpen, makeGetThreadLastViewedAt} from 'selectors/views/threads';
 
 import WebSocketClient from 'client/web_websocket_client';
 import {ActionTypes} from 'utils/constants';
+import {isReadOnlyMirror} from 'utils/read_only_mirror';
 
 import type {DispatchFunc, GetStateFunc, ActionFunc, ActionFuncAsync} from 'types/store';
 
@@ -68,6 +70,11 @@ export function completePostReceive(post: Post, websocketMessageProps: NewPostMe
         actions.push(
             PostActions.receivedNewPost(post, collapsedThreadsEnabled),
         );
+
+        if (isReadOnlyMirror) {
+            dispatch(batchActions(actions));
+            return {data: true};
+        }
 
         const currentUserId = getCurrentUserId(state);
         const isCRTReplyByCurrentUser = isCRTReply && post.user_id === currentUserId;

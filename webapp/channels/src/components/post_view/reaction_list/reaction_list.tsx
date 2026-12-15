@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 import React from 'react';
 
@@ -11,6 +12,7 @@ import {getEmojiName} from 'mattermost-redux/utils/emoji_utils';
 
 import Reaction from 'components/post_view/reaction';
 
+import {isReadOnlyMirror} from 'utils/read_only_mirror';
 import {localizeMessage} from 'utils/utils';
 
 import AddReactionButton from './add_reaction_button';
@@ -115,7 +117,7 @@ export default class ReactionList extends React.PureComponent<Props, State> {
         });
 
         let addReaction = null;
-        if (this.props.canAddReactions) {
+        if (!isReadOnlyMirror && this.props.canAddReactions) {
             addReaction = (
                 <AddReactionButton
                     post={this.props.post}

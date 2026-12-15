@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 import classNames from 'classnames';
 import React from 'react';
@@ -11,6 +12,7 @@ import ProfilePopover from 'components/profile_popover';
 import Avatar, {getAvatarWidth} from 'components/widgets/users/avatar';
 import type {TAvatarSizeToken} from 'components/widgets/users/avatar';
 
+import {isReadOnlyMirror} from 'utils/read_only_mirror';
 import {getStatusBadgeClassName, getStatusBadgeProps} from 'utils/status_badge';
 
 type Props = {
@@ -46,9 +48,9 @@ function ProfilePicture(props: Props) {
     // Surfaces that position the badge themselves pass statusClass; otherwise place it on the avatar's corner
     const avatarSize = props.size ?? 'md';
     const statusBadgeClassName = props.statusClass || getStatusBadgeClassName(avatarSize);
-    const statusBadgeProps = getStatusBadgeProps(hideStatus ? undefined : props.status, formatMessage, avatarSize);
+    const statusBadgeProps = getStatusBadgeProps(hideStatus || isReadOnlyMirror ? undefined : props.status, formatMessage, avatarSize);
 
-    if (props.userId) {
+    if (props.userId && !isReadOnlyMirror) {
         return (
             <ProfilePopover
                 triggerComponentClass={classNames('status-wrapper style--none', props.wrapperClass)}

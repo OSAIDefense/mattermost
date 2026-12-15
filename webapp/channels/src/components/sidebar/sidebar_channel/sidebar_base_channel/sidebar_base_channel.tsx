@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for read-only mirror navigation.
 
 import React, {useCallback} from 'react';
 import {defineMessage, useIntl} from 'react-intl';
@@ -12,6 +13,7 @@ import SidebarChannelLink from 'components/sidebar/sidebar_channel/sidebar_chann
 import {useChannelKind} from 'hooks/useChannelKind';
 import type {KindMessages} from 'utils/channel_kind';
 import Constants, {ModalIdentifiers} from 'utils/constants';
+import {isReadOnlyMirror} from 'utils/read_only_mirror';
 
 import SidebarBaseChannelIcon from './sidebar_base_channel_icon';
 
@@ -41,9 +43,9 @@ const SidebarBaseChannel = ({
     }, [channel, actions.openModal]);
 
     let channelLeaveHandler = null;
-    if (channel.type === Constants.OPEN_CHANNEL && channel.name !== Constants.DEFAULT_CHANNEL) {
+    if (!isReadOnlyMirror && channel.type === Constants.OPEN_CHANNEL && channel.name !== Constants.DEFAULT_CHANNEL) {
         channelLeaveHandler = channel.policy_enforced ? handleLeaveWithConfirmation : handleLeavePublicChannel;
-    } else if (channel.type === Constants.PRIVATE_CHANNEL) {
+    } else if (!isReadOnlyMirror && channel.type === Constants.PRIVATE_CHANNEL) {
         channelLeaveHandler = handleLeaveWithConfirmation;
     }
 
@@ -68,7 +70,7 @@ const SidebarBaseChannel = ({
             ariaLabelPrefix={ariaLabelPrefix}
             channelLeaveHandler={channelLeaveHandler!}
             icon={channelIcon}
-            isSharedChannel={channel.shared}
+            isSharedChannel={!isReadOnlyMirror && channel.shared}
         />
     );
 };

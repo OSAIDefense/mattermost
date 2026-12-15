@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 /* eslint-disable max-lines */
 
@@ -63,6 +64,7 @@ import {
     getMyChannelMember,
     getChannelStats,
     markMultipleChannelsAsRead,
+    selectChannel,
     getChannelMemberCountsByGroup,
     fetchAllMyChannelMembers,
     fetchChannelsAndMembers,
@@ -160,14 +162,15 @@ import {handleNewPost} from 'actions/post_actions';
 import * as StatusActions from 'actions/status_actions';
 import {setGlobalItem} from 'actions/storage';
 import {loadProfilesForDM, loadProfilesForGM, loadProfilesForSidebar} from 'actions/user_actions';
-import {loadUnreads, syncPostsInChannel} from 'actions/views/channel';
+import {loadLatestPosts, loadUnreads, syncPostsInChannel} from 'actions/views/channel';
 import {setGlobalDraft, transformServerDraft} from 'actions/views/drafts';
+import {close as closeLhs} from 'actions/views/lhs';
 import {openModal, closeModal} from 'actions/views/modals';
 import {closeRightHandSide} from 'actions/views/rhs';
 import {resetWsErrorCount} from 'actions/views/system';
 import {updateThreadLastOpened} from 'actions/views/threads';
 import {getCurrentLocale} from 'selectors/i18n';
-import {getSelectedChannelId, getSelectedPost} from 'selectors/rhs';
+import {getSelectedChannelId, getSelectedPost, getSelectedPostId} from 'selectors/rhs';
 import {isThreadOpen, isThreadManuallyUnread} from 'selectors/views/threads';
 import store from 'stores/redux_store';
 
@@ -194,6 +197,7 @@ import {MAX_OPEN_DIALOGS, getOpenDialogCount} from 'utils/interactive_dialog';
 import {isEnterpriseLicense} from 'utils/license_utils';
 import {isChannelPopoutWindow} from 'utils/popouts/popout_windows';
 import {isWithheldPropertyValue} from 'utils/properties';
+import {isReadOnlyMirror} from 'utils/read_only_mirror';
 import {getSiteURL} from 'utils/url';
 
 import type {ActionFunc, ThunkActionFunc} from 'types/store';
@@ -207,6 +211,22 @@ const MAX_WEBSOCKET_FAILS = 7;
 
 const pluginEventHandlers: Record<string, Record<string, (msg: WebSocketMessages.Unknown) => void>> = {};
 
+const mirrorViewerId = 'mirror-local-viewer';
+let mirrorChannels: Channel[] = [];
+let mirrorAnchorId = '';
+let mirrorWebId: string | undefined;
+let mirrorCatalogGeneration: number | undefined;
+let mirrorCatalogChanged: ((channels: Channel[]) => void) | undefined;
+let mirrorRestart: (() => void) | undefined;
+let mirrorCatalogTimer: number | undefined;
+const mirrorCatalogTimeoutMs = 5000;
+let mirrorLiveCatalog = false;
+let mirrorSocketReady = false;
+let mirrorRequests: AbortController | undefined;
+let mirrorPendingEvents: WebSocketMessage[] | undefined;
+let mirrorBufferOverflowed = false;
+const maxMirrorPendingEvents = 1024;
+
 export function initialize() {
     if (!window.WebSocket) {
         // eslint-disable-next-line no-console
@@ -219,7 +239,10 @@ export function initialize() {
 
     const config = getConfig(getState());
     let connUrl = '';
-    if (config.WebsocketURL) {
+    if (isReadOnlyMirror) {
+        const {protocol, host} = window.location;
+        connUrl = `${protocol === 'https:' ? 'wss:' : 'ws:'}//${host}`;
+    } else if (config.WebsocketURL) {
         connUrl = config.WebsocketURL;
     } else {
         const url = new URL(getSiteURL());
@@ -252,14 +275,212 @@ export function initialize() {
 
     WebSocketClient.addMessageListener(handleEvent);
     WebSocketClient.addFirstConnectListener(handleFirstConnect);
-    WebSocketClient.addReconnectListener(reconnect);
+    if (!isReadOnlyMirror) {
+        WebSocketClient.addReconnectListener(reconnect);
+    }
     WebSocketClient.addMissedMessageListener(restart);
     WebSocketClient.addCloseListener(handleClose);
 
     WebSocketClient.initialize(connUrl, undefined, true);
 }
 
+export function validateMirrorChannels(value: unknown, teamId: string, anchorId: string): Channel[] {
+    const idPattern = /^[a-z0-9]{26}$/;
+    if (!Array.isArray(value) || !value.some((channel) => channel?.id === anchorId && channel.name === 'town-square') ||
+        value.some((channel) => !channel || channel.team_id !== teamId || channel.type !== 'O' || channel.delete_at > 0 ||
+            channel.policy_enforced || channel.group_constrained || typeof channel.id !== 'string' || !idPattern.test(channel.id) ||
+            (channel.name !== 'town-square' && channel.name !== 'web') ||
+            typeof channel.display_name !== 'string' || !channel.display_name) ||
+        new Set(value.map(({id}) => id)).size !== value.length || new Set(value.map(({name}) => name)).size !== value.length) {
+        throw new Error('Unexpected mirror channel catalog');
+    }
+    return value.map((channel) => ({...channel, delete_at: 0}));
+}
+
+export function receiveMirrorChannels(channels: Channel[]) {
+    dispatch(batchActions(channels.flatMap((channel) => [
+        {type: ChannelTypes.RECEIVED_CHANNEL, data: channel},
+        {
+            type: ChannelTypes.RECEIVED_MY_CHANNEL_MEMBER,
+            data: {
+                channel_id: channel.id,
+                user_id: mirrorViewerId,
+                roles: '',
+                last_viewed_at: channel.last_post_at || 0,
+                msg_count: 0,
+                msg_count_root: 0,
+                mention_count: 0,
+                mention_count_root: 0,
+                notify_props: {},
+            },
+        },
+    ])));
+}
+
+export function initializeMirror(channels: Channel[], anchorId: string, liveCatalog: boolean, onCatalog: (channels: Channel[]) => void, restartMirror: () => void) {
+    mirrorChannels = channels;
+    mirrorAnchorId = anchorId;
+    mirrorWebId = channels.find(({name}) => name === 'web')?.id;
+    mirrorLiveCatalog = liveCatalog;
+    mirrorCatalogChanged = onCatalog;
+    mirrorRestart = restartMirror;
+    initialize();
+}
+
+function clearMirrorPanels() {
+    dispatch(closeRightHandSide());
+    dispatch(batchActions([
+        closeLhs(),
+        ...Object.keys(getState().views.modals.modalState).map((id) => closeModal(id)),
+    ]));
+}
+
+function forgetMirrorChannel(channelId: string) {
+    clearMirrorPosts(channelId, false);
+    dispatch({
+        type: ChannelTypes.LEAVE_CHANNEL,
+        data: {id: channelId, type: 'O', team_id: getCurrentTeamId(getState()), user_id: mirrorViewerId},
+    });
+}
+
+function clearMirrorCatalogTimeout() {
+    window.clearTimeout(mirrorCatalogTimer);
+    mirrorCatalogTimer = undefined;
+}
+
+function recoverMirror() {
+    const restartMirror = mirrorRestart;
+    handleClose(0);
+    clearMirrorPanels();
+    for (const {id} of mirrorChannels) {
+        forgetMirrorChannel(id);
+    }
+    close();
+    restartMirror?.();
+}
+
+export function recoverMirrorHistory(channelId: string, error: unknown) {
+    const status = (error as {status_code?: number})?.status_code;
+    if (isReadOnlyMirror && mirrorSocketReady && !mirrorRequests?.signal.aborted &&
+        channelId === getCurrentChannelId(getState()) && (status === 403 || status === 404)) {
+        recoverMirror();
+        return true;
+    }
+    return false;
+}
+
+export function selectMirrorChannel(channelId: string) {
+    if (!isReadOnlyMirror || (channelId && !mirrorChannels.some(({id}) => id === channelId)) || channelId === getCurrentChannelId(getState())) {
+        return;
+    }
+    mirrorRequests?.abort();
+    clearMirrorPanels();
+    const previousId = getCurrentChannelId(getState());
+    if (previousId) {
+        clearMirrorPosts(previousId, false);
+    }
+    dispatch(selectChannel(channelId));
+    if (channelId && mirrorSocketReady && (!mirrorLiveCatalog || mirrorCatalogGeneration !== undefined)) {
+        beginMirrorSnapshot();
+    }
+}
+
+export async function resolveMirrorPermalink(postId: string, signal: AbortSignal) {
+    const catalog = mirrorChannels;
+    const requestSignal = mirrorRequests?.signal;
+    try {
+        const post = await Client4.getPost(postId);
+        if (signal.aborted || requestSignal?.aborted || catalog !== mirrorChannels ||
+            !mirrorSocketReady || post.id !== postId || post.delete_at > 0 ||
+            !catalog.some(({id}) => id === post.channel_id)) {
+            return false;
+        }
+        dispatch(receivedPost(post, isCollapsedThreadsEnabled(getState())));
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+export function selectMirrorPermalinkChannel() {
+    if (!getCurrentChannelId(getState())) {
+        selectMirrorChannel(mirrorAnchorId);
+    }
+}
+
+function handleMirrorCatalog(data: {generation?: number; channels?: unknown} | null) {
+    if (!mirrorSocketReady) {
+        return;
+    }
+    const generation = data?.generation;
+    if (typeof generation !== 'number' || !Number.isSafeInteger(generation) || generation < 1) {
+        recoverMirror();
+        return;
+    }
+    if (mirrorCatalogGeneration !== undefined && generation <= mirrorCatalogGeneration) {
+        return;
+    }
+
+    let next: Channel[];
+    try {
+        next = validateMirrorChannels(data?.channels, getCurrentTeamId(getState()), mirrorAnchorId);
+        const web = next.find(({name}) => name === 'web');
+        if (web && mirrorWebId && web.id !== mirrorWebId) {
+            throw new Error('Unexpected Web channel identity');
+        }
+        mirrorWebId = web?.id || mirrorWebId;
+    } catch {
+        recoverMirror();
+        return;
+    }
+    clearMirrorCatalogTimeout();
+    const first = mirrorCatalogGeneration === undefined;
+    const activeId = getCurrentChannelId(getState());
+    const previous = mirrorChannels.find(({id}) => id === activeId);
+    const active = next.find(({id}) => id === activeId);
+
+    if (previous && !active) {
+        mirrorRequests?.abort();
+        mirrorPendingEvents = undefined;
+        clearMirrorPanels();
+    }
+    for (const {id} of mirrorChannels) {
+        if (!next.some((channel) => channel.id === id)) {
+            dispatch(closeModal(ModalIdentifiers.QUICK_SWITCH));
+            forgetMirrorChannel(id);
+        }
+    }
+
+    mirrorChannels = next;
+    mirrorLiveCatalog = true;
+    mirrorCatalogGeneration = generation;
+    receiveMirrorChannels(next);
+    mirrorCatalogChanged?.(next);
+
+    const requested = next.find(({name}) => window.location.pathname === `/osai/channels/${name}`);
+    const isPermalink = window.location.pathname.startsWith('/osai/pl/');
+    const selected = requested?.id || (window.location.pathname === '/' ? mirrorAnchorId : '') ||
+        (isPermalink && !(previous && !active) ? active?.id || (first ? mirrorAnchorId : '') : '');
+    if (selected !== activeId) {
+        dispatch(selectChannel(selected));
+    }
+    if (!selected) {
+        dispatch({type: GeneralTypes.WEBSOCKET_SUCCESS, timestamp: Date.now()});
+    } else if (first || selected !== activeId) {
+        beginMirrorSnapshot();
+    }
+}
+
 export function close() {
+    clearMirrorCatalogTimeout();
+    mirrorRestart = undefined;
+    mirrorSocketReady = false;
+    mirrorChannels = [];
+    mirrorWebId = undefined;
+    mirrorCatalogGeneration = undefined;
+    mirrorCatalogChanged = undefined;
+    mirrorRequests?.abort();
+    mirrorPendingEvents = undefined;
     WebSocketClient.close();
 
     WebSocketClient.removeMessageListener(handleEvent);
@@ -280,6 +501,11 @@ export function unregisterPluginReconnectHandler(pluginId: string) {
 }
 
 function restart() {
+    if (isReadOnlyMirror) {
+        // The native client invokes this just before validating a fresh hello.
+        // The hello handler starts refresh only after sequence validation.
+        return;
+    }
     reconnect();
 
     // We fetch the client config again on the server restart.
@@ -428,6 +654,9 @@ export function unregisterAllPluginWebSocketEvents(pluginId: string) {
 }
 
 function handleFirstConnect() {
+    if (isReadOnlyMirror) {
+        return;
+    }
     dispatch(batchActions([
         {
             type: GeneralTypes.WEBSOCKET_SUCCESS,
@@ -441,6 +670,21 @@ function handleFirstConnect() {
 }
 
 function handleClose(failCount: number) {
+    if (isReadOnlyMirror) {
+        clearMirrorCatalogTimeout();
+        mirrorSocketReady = false;
+        mirrorCatalogGeneration = undefined;
+        mirrorRequests?.abort();
+        mirrorPendingEvents = undefined;
+        const activeId = getCurrentChannelId(getState());
+        for (const {id} of mirrorChannels) {
+            clearMirrorPosts(id, id === activeId);
+        }
+        dispatch(closeLhs());
+        for (const id of Object.keys(getState().views.modals.modalState)) {
+            dispatch(closeModal(id));
+        }
+    }
     if (failCount > MAX_WEBSOCKET_FAILS) {
         dispatch(logError({type: 'critical', message: AnnouncementBarMessages.WEBSOCKET_PORT_ERROR}));
     }
@@ -459,8 +703,38 @@ function handleClose(failCount: number) {
 }
 
 export function handleEvent(msg: WebSocketMessage) {
+    if (isReadOnlyMirror) {
+        const event: string = msg.event;
+        if (event === 'mirror_channels') {
+            handleMirrorCatalog(msg.data as {generation?: number; channels?: unknown});
+            return;
+        }
+        if (mirrorLiveCatalog && (event === WebSocketEvents.ChannelUpdated ||
+            (mirrorCatalogGeneration === undefined && event !== WebSocketEvents.Hello))) {
+            return;
+        }
+    }
+    if (isReadOnlyMirror && msg.event !== WebSocketEvents.Hello &&
+        (msg.broadcast.channel_id !== getCurrentChannelId(getState()) ||
+            ![WebSocketEvents.Posted, WebSocketEvents.PostEdited, WebSocketEvents.PostDeleted, WebSocketEvents.ReactionAdded, WebSocketEvents.ReactionRemoved, WebSocketEvents.ChannelUpdated].some((event) => event === msg.event))) {
+        return;
+    }
+    if (isReadOnlyMirror && mirrorPendingEvents && msg.event !== WebSocketEvents.Hello) {
+        if (mirrorPendingEvents.length < maxMirrorPendingEvents) {
+            mirrorPendingEvents.push(msg);
+        } else {
+            mirrorBufferOverflowed = true;
+        }
+        return;
+    }
     switch (msg.event) {
     case WebSocketEvents.Posted:
+        if (isReadOnlyMirror) {
+            dispatch(handleNewPostEvent(msg));
+            break;
+        }
+
+        // falls through
     case WebSocketEvents.EphemeralMessage:
         handleNewPostEventDebounced(msg);
         break;
@@ -2035,6 +2309,106 @@ function handleHelloEvent(msg: WebSocketMessages.Hello) {
     dispatch(setServerVersion(msg.data.server_version));
     dispatch(setConnectionId(msg.data.connection_id));
     dispatch(setServerHostname(msg.data.server_hostname));
+    if (isReadOnlyMirror) {
+        mirrorSocketReady = true;
+        if (mirrorLiveCatalog) {
+            clearMirrorCatalogTimeout();
+            mirrorCatalogTimer = window.setTimeout(recoverMirror, mirrorCatalogTimeoutMs);
+        } else {
+            beginMirrorSnapshot();
+        }
+    }
+}
+
+function beginMirrorSnapshot() {
+    mirrorRequests?.abort();
+    if (!getCurrentChannelId(getState())) {
+        dispatch({type: GeneralTypes.WEBSOCKET_SUCCESS, timestamp: Date.now()});
+        return;
+    }
+    mirrorRequests = new AbortController();
+    const {signal} = mirrorRequests;
+    Client4.readOnlySignal = signal;
+    syncMirrorSnapshot(signal);
+}
+
+function clearMirrorPosts(channelId: string, preserveRhsSelection: boolean) {
+    const {posts, files} = getState().entities;
+    const cachedPosts = Object.values(posts.posts).filter((post) => post.channel_id === channelId);
+    const fileIds = Object.values(files.files).filter((file) => file.channel_id === channelId).map(({id}) => id);
+    dispatch(batchActions([
+        ...cachedPosts.map((post) => ({type: PostTypes.POST_REMOVED, data: post, preserveRhsSelection})),
+        {type: FileTypes.REMOVED_FILE, data: {fileIds}},
+        {type: PostTypes.RESET_POSTS_IN_CHANNEL, channelId},
+    ]));
+}
+
+async function syncMirrorSnapshot(signal: AbortSignal) {
+    mirrorPendingEvents = [];
+    mirrorBufferOverflowed = false;
+    const state = getState();
+    const channelId = getCurrentChannelId(state);
+    const selectedPostId = getSelectedPostId(state);
+    clearMirrorPosts(channelId, true);
+
+    try {
+        const {error} = await dispatch(loadLatestPosts(channelId));
+        if (error) {
+            throw error;
+        }
+        if (signal.aborted) {
+            return;
+        }
+        if (selectedPostId) {
+            const result = await dispatch(getPostThread(selectedPostId));
+            if (signal.aborted) {
+                return;
+            }
+            if (result.error && result.error.status_code !== 404) {
+                throw new Error('Thread snapshot unavailable');
+            }
+            const root = result.data?.posts[selectedPostId];
+            if (!root || root.delete_at > 0) {
+                dispatch(closeRightHandSide());
+            }
+        }
+    } catch (error) {
+        const status = (error as {status_code?: number})?.status_code;
+        if (!signal.aborted && (status === 403 || status === 404)) {
+            recoverMirror();
+            return;
+        }
+        if (!signal.aborted) {
+            window.setTimeout(() => {
+                if (!signal.aborted) {
+                    syncMirrorSnapshot(signal);
+                }
+            }, 3000);
+        }
+        return;
+    }
+
+    if (!signal.aborted) {
+        if (mirrorBufferOverflowed) {
+            syncMirrorSnapshot(signal);
+            return;
+        }
+
+        const events = mirrorPendingEvents || [];
+        mirrorPendingEvents = undefined;
+        for (const event of events) {
+            if (event.event === WebSocketEvents.Posted || event.event === WebSocketEvents.PostEdited || event.event === WebSocketEvents.PostDeleted) {
+                const post: Post = JSON.parse(event.data.post);
+                const loaded = getPost(getState(), post.id);
+                if (loaded && (loaded.update_at > post.update_at ||
+                    (loaded.update_at === post.update_at && event.event === WebSocketEvents.Posted))) {
+                    continue;
+                }
+            }
+            handleEvent(event);
+        }
+        dispatch({type: GeneralTypes.WEBSOCKET_SUCCESS, timestamp: Date.now()});
+    }
 }
 
 function handleReactionAddedEvent(msg: WebSocketMessages.PostReaction) {

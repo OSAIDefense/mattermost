@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 import React, {PureComponent} from 'react';
 import type {RefObject} from 'react';
@@ -20,6 +21,7 @@ import {THREADING_TIME as BASE_THREADING_TIME} from 'components/threading/common
 import Constants from 'utils/constants';
 import DelayedAction from 'utils/delayed_action';
 import {getPreviousPostId, getLatestPostId} from 'utils/post_utils';
+import {isReadOnlyMirror} from 'utils/read_only_mirror';
 import * as Utils from 'utils/utils';
 
 import type {NewMessagesSeparatorActionComponent} from 'types/store/plugins';
@@ -472,16 +474,18 @@ class ThreadViewerVirtualized extends PureComponent<Props, State> {
                         )}
                     </AutoSizer>
                 </div>
-                <CreateComment
-                    placeholder={this.props.inputPlaceholder}
-                    isThreadView={this.props.isThreadView}
-                    teammate={this.props.directTeammate}
-                    threadId={this.props.selected.id}
-                    agentMode={this.props.agentMode}
-                    onStop={this.props.onStop}
-                    canReply={this.props.canReply}
-                    replyDisabledPlaceholder={this.props.replyDisabledPlaceholder}
-                />
+                {!isReadOnlyMirror && (
+                    <CreateComment
+                        placeholder={this.props.inputPlaceholder}
+                        isThreadView={this.props.isThreadView}
+                        teammate={this.props.directTeammate}
+                        threadId={this.props.selected.id}
+                        agentMode={this.props.agentMode}
+                        onStop={this.props.onStop}
+                        canReply={this.props.canReply}
+                        replyDisabledPlaceholder={this.props.replyDisabledPlaceholder}
+                    />
+                )}
             </div>
         );
     }

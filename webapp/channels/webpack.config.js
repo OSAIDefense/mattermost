@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror build.
 
 /* eslint-disable no-console, no-process-env */
 
@@ -155,8 +156,10 @@ var config = {
             filename: 'root.html',
             inject: 'head',
             template: 'src/root.html',
+            templateParameters: {readOnlyMirror: process.env.MM_READ_ONLY_MIRROR === '1'},
             scriptLoading: 'blocking',
-            meta: {
+            // The mirror gateway supplies the portable, host-specific CSP.
+            meta: process.env.MM_READ_ONLY_MIRROR === '1' ? false : {
                 csp: {
                     'http-equiv': 'Content-Security-Policy',
                     content: generateCSP(),
@@ -469,7 +472,7 @@ if (DEV) {
     };
 }
 
-const env = {};
+const env = {MM_READ_ONLY_MIRROR: JSON.stringify(process.env.MM_READ_ONLY_MIRROR)};
 if (DEV) {
     env.PUBLIC_PATH = JSON.stringify(publicPath);
 } else {

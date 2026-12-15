@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 /* eslint-disable max-lines */
 
@@ -225,7 +226,9 @@ export function getProfilesByIds(userIds: string[], options?: any): ActionFuncAs
         let profiles: UserProfile[];
 
         try {
-            profiles = await Client4.getProfilesByIds(userIds, options);
+            profiles = Client4.readOnly ?
+                (await Promise.allSettled(userIds.map(Client4.getUser))).flatMap((result) => (result.status === 'fulfilled' ? [result.value] : [])) :
+                await Client4.getProfilesByIds(userIds, options);
         } catch (error) {
             forceLogoutIfNecessary(error, dispatch, getState);
             dispatch(logError(error));

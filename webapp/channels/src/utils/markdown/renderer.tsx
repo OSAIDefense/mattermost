@@ -1,10 +1,12 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 import marked from 'marked';
 import type {MarkedOptions} from 'marked';
 
 import EmojiMap from 'utils/emoji_map';
+import {isReadOnlyMirror} from 'utils/read_only_mirror';
 import * as TextFormatting from 'utils/text_formatting';
 import {mightTriggerExternalRequest, getScheme, isUrlSafe, shouldOpenInNewTab} from 'utils/url';
 
@@ -109,6 +111,9 @@ export default class Renderer extends marked.Renderer {
 
     public image(href: string, title: string, text: string) {
         const dimensions = parseImageDimensions(href);
+        if (isReadOnlyMirror) {
+            return this.link(dimensions.href, title, text || 'Open image');
+        }
 
         // Don't pass the image through the proxy yet because that's handled by MarkdownImage
         const src = dimensions.href;

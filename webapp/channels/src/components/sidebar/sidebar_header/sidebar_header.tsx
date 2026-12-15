@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 import React from 'react';
 import {useSelector} from 'react-redux';
@@ -18,6 +19,7 @@ export type Props = {
     invitePeopleModal: () => void;
     showCreateCategoryModal: () => void;
     canCreateChannel: boolean;
+    readOnly?: boolean;
     canJoinPublicChannel: boolean;
     handleOpenDirectMessagesModal: () => void;
     unreadFilterEnabled: boolean;
@@ -33,8 +35,8 @@ const SidebarHeader = (props: Props) => {
 
     return (
         <div className='sidebarHeaderContainer'>
-            <SidebarTeamMenu currentTeam={currentTeam}/>
-            {(props.canCreateChannel || props.canJoinPublicChannel) && (
+            {props.readOnly ? <h1 className='sidebarHeader_teamName'>{currentTeam.display_name}</h1> : <SidebarTeamMenu currentTeam={currentTeam}/>}
+            {!props.readOnly && (props.canCreateChannel || props.canJoinPublicChannel) && (
                 <SidebarBrowseOrAddChannelMenu
                     canCreateChannel={props.canCreateChannel}
                     onCreateNewChannelClick={props.showNewChannelModal}

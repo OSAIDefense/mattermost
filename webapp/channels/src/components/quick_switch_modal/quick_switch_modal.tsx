@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for the read-only mirror.
 
 import React, {type JSX} from 'react';
 import {FormattedMessage} from 'react-intl';
@@ -24,6 +25,7 @@ import {getHistory} from 'utils/browser_history';
 import Constants, {RHSStates} from 'utils/constants';
 import {injectIntl} from 'utils/inject_intl';
 import type {WrappedComponentProps} from 'utils/inject_intl';
+import {isReadOnlyMirror} from 'utils/read_only_mirror';
 import * as Utils from 'utils/utils';
 
 import type {RhsState} from 'types/store/rhs';
@@ -41,6 +43,7 @@ export type Props = WrappedComponentProps & {
         joinChannelById: (channelId: string) => Promise<ActionResult>;
         switchToChannel: (channel: Channel) => Promise<ActionResult>;
         closeRightHandSide: () => void;
+        closeLhs?: () => void;
         openRequestJoinModal: (channel: Channel) => void;
         withdrawJoinRequest: (channelId: string) => Promise<ActionResult>;
     };
@@ -120,6 +123,16 @@ export class QuickSwitchModal extends React.PureComponent<Props, State> {
 
     public handleSubmit = async (selected?: any): Promise<void> => {
         if (!selected) {
+            return;
+        }
+
+        if (isReadOnlyMirror) {
+            const channel = this.channelProviders[0].getReadOnlyChannels().find(({id}) => id === selected.channel?.id);
+            if (channel) {
+                this.hideOnSelect();
+                this.props.actions.closeLhs?.();
+                getHistory().push(`/osai/channels/${channel.name}`);
+            }
             return;
         }
 

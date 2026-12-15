@@ -1,5 +1,6 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
+// Modified for read-only mirror navigation.
 
 import {connect} from 'react-redux';
 import {bindActionCreators} from 'redux';
@@ -10,7 +11,7 @@ import type {Channel} from '@mattermost/types/channels';
 import {fetchChannelRemotes} from 'mattermost-redux/actions/shared_channels';
 import {Permissions} from 'mattermost-redux/constants';
 import {makeGetChannelUnreadCount, getPendingJoinRequestsCount} from 'mattermost-redux/selectors/entities/channels';
-import {getCurrentUserId, getMyChannelMemberships} from 'mattermost-redux/selectors/entities/common';
+import {getCurrentChannelId, getCurrentUserId, getMyChannelMemberships} from 'mattermost-redux/selectors/entities/common';
 import {getConfig, isDiscoverableChannelsEnabled} from 'mattermost-redux/selectors/entities/general';
 import {getInt} from 'mattermost-redux/selectors/entities/preferences';
 import {haveIChannelPermission} from 'mattermost-redux/selectors/entities/roles';
@@ -20,6 +21,7 @@ import {isChannelMuted} from 'mattermost-redux/utils/channel_utils';
 
 import {markMostRecentPostInChannelAsUnread, unsetEditingPost} from 'actions/post_actions';
 import {clearChannelSelection, multiSelectChannelAdd, multiSelectChannelTo} from 'actions/views/channel_sidebar';
+import {close as closeMirrorDrawer} from 'actions/views/lhs';
 import {closeRightHandSide} from 'actions/views/rhs';
 import {getFirstChannelName} from 'selectors/onboarding';
 import {getIsRhsOpen, getRhsState} from 'selectors/rhs';
@@ -29,10 +31,11 @@ import {
     GenericTaskSteps,
     OnboardingTaskCategory,
     OnboardingTasksName,
-} from 'components/onboarding_tasks';
+} from 'components/onboarding_tasks/constants';
 import {FINISHED, OnboardingTourSteps, TutorialTourName} from 'components/tours';
 
 import Constants from 'utils/constants';
+import {isReadOnlyMirror} from 'utils/read_only_mirror';
 
 import type {GlobalState} from 'types/store';
 
@@ -46,6 +49,21 @@ function makeMapStateToProps() {
     const getUnreadCount = makeGetChannelUnreadCount();
 
     return (state: GlobalState, ownProps: OwnProps) => {
+        if (isReadOnlyMirror) {
+            return {
+                unreadMentions: 0,
+                unreadMsgs: 0,
+                isUnread: false,
+                isMuted: false,
+                hasUrgent: false,
+                isChannelSelected: getCurrentChannelId(state) === ownProps.channel.id,
+                firstChannelName: '',
+                showChannelsTutorialStep: false,
+                remoteNames: [],
+                hasPendingJoinRequests: false,
+            };
+        }
+
         const member = getMyChannelMemberships(state)[ownProps.channel.id];
         const unreadCount = getUnreadCount(state, ownProps.channel.id);
         const config = getConfig(state);
@@ -58,8 +76,7 @@ function makeMapStateToProps() {
         const showChannelsTour = enableTutorial && tutorialStep === OnboardingTourSteps.CHANNELS_AND_DIRECT_MESSAGES;
         const showChannelsTutorialStep = showChannelsTour && channelTourTriggered && isOnboardingFlowEnabled === 'true';
 
-        const remoteNames = ownProps.channel?.shared ?
-            getRemoteNamesForChannel(state, ownProps.channel.id) : [];
+        const remoteNames = ownProps.channel?.shared ? getRemoteNamesForChannel(state, ownProps.channel.id) : [];
 
         const teamId = getCurrentTeamId(state);
         const channel = ownProps.channel;
@@ -104,6 +121,7 @@ function mapDispatchToProps(dispatch: Dispatch) {
             multiSelectChannelTo,
             multiSelectChannelAdd,
             closeRightHandSide,
+            closeMirrorDrawer,
             fetchChannelRemotes,
         }, dispatch),
     };
